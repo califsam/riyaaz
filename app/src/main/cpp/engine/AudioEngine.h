@@ -5,7 +5,8 @@
 #include <mutex>
 #include "../core/Mixer.h"
 #include "../core/SineSource.h"
-#include "../core/TanpuraSource.h"
+#include "../core/TanpuraSampler.h"
+#include <vector>
 
 namespace riyaz {
 
@@ -23,7 +24,13 @@ public:
 
     Mixer& mixer() { return mixer_; }
     SineSource& testTone() { return testTone_; }
-    TanpuraSource& tanpura() { return tanpura_; }
+    TanpuraSampler& tanpura() { return tanpura_; }
+
+    // Tanpura samples: add plucks one by one (UI thread), then commit them as a bank.
+    // Committed banks are kept alive for the engine's lifetime, because voices on the
+    // audio thread may still be reading an older one.
+    bool addTanpuraSample(int role, double rootHz, const uint8_t* wav, size_t len);
+    int commitTanpuraBank();   // returns number of samples in the new bank
 
     // One Sa for every instrument, so the drone and tabla can never disagree.
     void setSaHz(float hz)      { testTone_.setSaHz(hz); tanpura_.setSaHz(hz); }
@@ -48,7 +55,9 @@ private:
     std::shared_ptr<oboe::AudioStream> stream_;
     Mixer mixer_;
     SineSource testTone_;
-    TanpuraSource tanpura_;
+    TanpuraSampler tanpura_;
+    std::unique_ptr<SampleBank> building_;
+    std::vector<std::unique_ptr<SampleBank>> banks_;
     bool playing_ = false;
 };
 

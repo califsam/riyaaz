@@ -79,6 +79,33 @@ void AudioEngine::onErrorAfterClose(oboe::AudioStream*, oboe::Result error) {
     }
 }
 
+bool AudioEngine::addTanpuraSample(int role, double rootHz, const uint8_t* wav, size_t len) {
+    if (role < 0 || role >= static_cast<int>(StringRole::Count) || rootHz <= 0) return false;
+    PluckSample s;
+    if (!parseWav(wav, len, s.audio)) { LOGE("tanpura sample: unsupported WAV"); return false; }
+    // Level-match every pluck to the same peak so mixed sample sets sit together.
+    float peak = 1e-6f;
+    for (size_t i = 0; i < s.audio.frames(); ++i)
+        peak = std::fmax(peak, std::fmax(std::fabs(s.audio.L[i]), std::fabs(s.audio.R[i])));
+    s.gain = 0.5f / peak;
+    s.role = static_cast<StringRole>(role);
+    s.rootHz = rootHz;
+    std::lock_guard<std::mutex> g(lock_);
+    if (!building_) building_ = std::make_unique<SampleBank>();
+    building_->add(std::move(s));
+    return true;
+}
+
+int AudioEngine::commitTanpuraBank() {
+    std::lock_guard<std::mutex> g(lock_);
+    if (!building_) return 0;
+    const int n = static_cast<int>(building_->size());
+    tanpura_.setBank(building_.get());
+    banks_.push_back(std::move(building_));
+    LOGI("tanpura bank committed: %d samples", n);
+    return n;
+}
+
 int32_t AudioEngine::sampleRate() const {
     std::lock_guard<std::mutex> g(lock_); return stream_ ? stream_->getSampleRate() : 0; }
 int32_t AudioEngine::framesPerBurst() const {

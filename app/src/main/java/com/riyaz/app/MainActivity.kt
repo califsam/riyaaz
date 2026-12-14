@@ -8,7 +8,10 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import androidx.compose.ui.platform.LocalContext
 import kotlin.math.roundToInt
 
 /** Phase 1 test bench: prove the Oboe stream runs and the C++ core responds. */
@@ -21,8 +24,8 @@ class MainActivity : ComponentActivity() {
 }
 
 // Middle Sa choices, octave 3 (typical male range); tanpura strings are tuned around it.
-private val SA_CHOICES = listOf("A#" to 116.54f, "B" to 123.47f, "C" to 130.81f,
-    "C#" to 138.59f, "D" to 146.83f)
+private val SA_CHOICES = listOf("C" to 130.81f, "C#" to 138.59f, "D" to 146.83f,
+    "G" to 196.00f, "A" to 220.00f)
 private val FIRST_STRINGS = listOf("Pa", "Ma", "Ni", "Sa")
 
 @Composable
@@ -33,7 +36,10 @@ private fun TestBench() {
     var tanpuraOn by remember { mutableStateOf(false) }
     var firstString by remember { mutableIntStateOf(0) }
     var cycle by remember { mutableFloatStateOf(4f) }
-    var jawari by remember { mutableFloatStateOf(0.6f) }
+    var humanize by remember { mutableFloatStateOf(0.5f) }
+    var sampleCount by remember { mutableIntStateOf(-1) }
+    val context = LocalContext.current
+    LaunchedEffect(Unit) { sampleCount = withContext(Dispatchers.IO) { TanpuraSamples.load(context) } }
     var cents by remember { mutableFloatStateOf(0f) }
     var info by remember { mutableStateOf(IntArray(5)) }
 
@@ -73,10 +79,15 @@ private fun TestBench() {
         HorizontalDivider()
         Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
             Text("Tanpura", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-            Switch(checked = tanpuraOn, enabled = running, onCheckedChange = {
+            Switch(checked = tanpuraOn, enabled = running && sampleCount > 0, onCheckedChange = {
                 tanpuraOn = it; NativeAudio.setTanpuraEnabled(it)
             })
         }
+        Text(when {
+            sampleCount < 0 -> "Loading tanpura samples…"
+            sampleCount == 0 -> "No tanpura samples: add WAVs to app/src/main/assets/tanpura/"
+            else -> "$sampleCount tanpura plucks loaded"
+        }, style = MaterialTheme.typography.bodySmall)
         Text("First string")
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FIRST_STRINGS.forEachIndexed { i, name ->
@@ -89,9 +100,9 @@ private fun TestBench() {
         Slider(value = cycle, valueRange = 1.5f..10f, onValueChange = {
             cycle = it; NativeAudio.setTanpuraCycleSeconds(it)
         })
-        Text("Jawari: ${(jawari * 100).roundToInt()}%")
-        Slider(value = jawari, valueRange = 0f..1f, onValueChange = {
-            jawari = it; NativeAudio.setTanpuraJawari(it)
+        Text("Humanize: ${(humanize * 100).roundToInt()}%")
+        Slider(value = humanize, valueRange = 0f..1f, onValueChange = {
+            humanize = it; NativeAudio.setTanpuraHumanize(it)
         })
 
         if (running) {

@@ -7,3 +7,4 @@ local.properties
 desktop/build/
 *.wav
 desktop/*.png
+desktop/placeholder_samples/

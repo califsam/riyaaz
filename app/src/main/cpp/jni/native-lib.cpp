@@ -25,7 +25,16 @@ JNIEXPORT void JNICALL FN(setTanpuraEnabled)(JNIEnv*, jobject, jboolean on) { en
 JNIEXPORT void JNICALL FN(setTanpuraLevel)(JNIEnv*, jobject, jfloat l) { engine().tanpura().setLevel(l); }
 JNIEXPORT void JNICALL FN(setTanpuraFirstString)(JNIEnv*, jobject, jint s) { engine().tanpura().setFirstString(s); }
 JNIEXPORT void JNICALL FN(setTanpuraCycleSeconds)(JNIEnv*, jobject, jfloat s) { engine().tanpura().setCycleSeconds(s); }
-JNIEXPORT void JNICALL FN(setTanpuraJawari)(JNIEnv*, jobject, jfloat j) { engine().tanpura().setJawari(j); }
+JNIEXPORT void JNICALL FN(setTanpuraHumanize)(JNIEnv*, jobject, jfloat h) { engine().tanpura().setHumanize(h); }
+
+JNIEXPORT jboolean JNICALL FN(addTanpuraSample)(JNIEnv* env, jobject, jint role, jfloat rootHz, jbyteArray wav) {
+    const jsize len = env->GetArrayLength(wav);
+    jbyte* bytes = env->GetByteArrayElements(wav, nullptr);
+    const bool ok = engine().addTanpuraSample(role, rootHz, reinterpret_cast<const uint8_t*>(bytes), len);
+    env->ReleaseByteArrayElements(wav, bytes, JNI_ABORT);
+    return ok;
+}
+JNIEXPORT jint JNICALL FN(commitTanpuraBank)(JNIEnv*, jobject) { return engine().commitTanpuraBank(); }
 
 // [sampleRate, framesPerBurst, bufferFrames, isAAudio(0/1), xRuns]
 JNIEXPORT jintArray JNICALL FN(streamInfo)(JNIEnv* env, jobject) {

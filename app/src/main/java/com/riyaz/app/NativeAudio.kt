@@ -19,8 +19,13 @@ object NativeAudio {
     external fun setTanpuraFirstString(string: Int)
     /** Seconds for one Pa-Sa-Sa-low Sa cycle (1.5 to 10). */
     external fun setTanpuraCycleSeconds(seconds: Float)
-    /** 0 = plain string, 1 = strong jawari shimmer. */
-    external fun setTanpuraJawari(amount: Float)
+    /** 0 = machine-exact, 1 = natural variation in pluck timing and strength. */
+    external fun setTanpuraHumanize(amount: Float)
+
+    /** role: 0 Pa, 1 Ma, 2 Ni, 3 Sa, 4 low Sa. rootHz: pitch the string was recorded at. */
+    external fun addTanpuraSample(role: Int, rootHz: Float, wav: ByteArray): Boolean
+    /** Publishes the samples added so far to the audio thread. Returns the sample count. */
+    external fun commitTanpuraBank(): Int
     /** [sampleRate, framesPerBurst, bufferFrames, isAAudio(0/1), xRuns] */
     external fun streamInfo(): IntArray
 }
