@@ -98,9 +98,13 @@ label b{color:var(--ink);font-weight:600}
 
   <section class="card" aria-labelledby="h-drone">
     <h2 id="h-drone"><span>Drone recording</span><button id="droneOn" aria-pressed="false" disabled>Off</button></h2>
-    <p class="note">Loop a tanpura recording of your own, for personal practice. Name it with the Sa it was recorded at, like drone_221.40.wav, so it can follow your Sa. It is kept in this browser only.</p>
+    <p class="note">Loop a tanpura recording of your own, for personal practice. It plays exactly as recorded. To make it follow a different Sa, switch on Follow my Sa and enter the pitch it was recorded at. It is kept in this browser only.</p>
     <div class="row"><input type="file" id="droneFile" accept="audio/*,.wav,.flac,.mp3,.m4a" aria-label="Load drone recording"><button id="droneForget">Forget</button></div>
     <p class="note" id="droneInfo">No recording loaded.</p>
+    <div class="row">
+      <label style="align-items:center;gap:6px"><input type="checkbox" id="droneFollow"> Follow my Sa</label>
+      <label for="droneRoot" style="align-items:center;gap:6px">recorded at <input id="droneRoot" type="number" min="60" max="700" step="0.01" inputmode="decimal" style="width:7em;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--panel);padding:0 8px" aria-label="Pitch the recording was made at, in Hz"> Hz</label>
+    </div>
     <label for="droneLvl">Level <b id="droneLvlV">80%</b></label>
     <input id="droneLvl" type="range" min="0" max="1" step="0.01" value="0.8">
   </section>
@@ -567,7 +571,7 @@ $('clearTabla').onclick = () => { tablaBank.clear(); $('tbank').innerHTML = ''; 
 $('clearBank').onclick = () => { bank.clear(); $('bank').innerHTML = ''; $('files').value = ''; genStatus(); };
 
 // ---------- drone recording loop (personal recording, kept in this browser via IndexedDB) ----------
-const drone = { bytes: null, name: '', root: 0, buffer: null, src: null, gain: null, on: false };
+const drone = { bytes: null, name: '', root: 0, follow: false, buffer: null, src: null, gain: null, on: false };
 const idb = (mode, fn) => new Promise((res, rej) => {
   try {
     const r = indexedDB.open('riyaz', 1);
@@ -577,21 +581,27 @@ const idb = (mode, fn) => new Promise((res, rej) => {
     r.onerror = () => rej(r.error);
   } catch (e) { rej(e); }
 });
-function droneRate() { return drone.root ? saHz() / drone.root : 1; }
+function droneRate() { return drone.follow && drone.root >= 60 ? saHz() / drone.root : 1; }
 function droneShow() {
   $('droneInfo').textContent = drone.bytes
     ? `${drone.name.replace(/[&<>"']/g, '')}${drone.buffer ? ` · ${drone.buffer.duration.toFixed(2)} s loop` : ''}` +
-      (drone.root ? ` · recorded at ${drone.root} Hz, playing ${(1200 * Math.log2(droneRate())).toFixed(0)} cents from it` : ' · no pitch in the name, played as recorded')
+      (droneRate() === 1 ? ' · playing exactly as recorded' : ` · shifted ${(1200 * Math.log2(droneRate())).toFixed(0)} cents to follow your Sa`)
     : 'No recording loaded.';
   $('droneOn').disabled = !drone.bytes;
+  $('droneFollow').checked = drone.follow; $('droneRoot').value = drone.root || '';
 }
+const droneSave = () => idb('readwrite', st => st.put({ bytes: drone.bytes, name: drone.name, root: drone.root, follow: drone.follow }, 'drone')).catch(() => {});
+const droneApply = () => { if (drone.src) drone.src.playbackRate.setTargetAtTime(droneRate(), ctx.currentTime, 0.05); droneShow(); droneSave(); };
+$('droneFollow').onchange = e => { drone.follow = e.target.checked; droneApply(); };
+$('droneRoot').onchange = e => { const v = +e.target.value; drone.root = v >= 60 && v <= 700 ? v : 0; droneApply(); };
 async function droneDecode() {
   if (!ctx || !drone.bytes || drone.buffer) return;
   drone.buffer = await ctx.decodeAudioData(drone.bytes.slice(0));
   droneShow();
 }
 function droneStart() {
-  drone.gain = drone.gain || (() => { const g = ctx.createGain(); g.connect(master); return g; })();
+  // Straight to the speakers: no levelling or reverb, so it sounds as it does elsewhere.
+  drone.gain = drone.gain || (() => { const g = ctx.createGain(); g.connect(ctx.destination); return g; })();
   drone.gain.gain.cancelScheduledValues(ctx.currentTime);
   drone.gain.gain.setValueAtTime(0, ctx.currentTime);
   drone.gain.gain.linearRampToValueAtTime(+$('droneLvl').value, ctx.currentTime + 0.6);   // fade in
@@ -606,13 +616,14 @@ function droneStop() {
 $('droneFile').onchange = async e => {
   const f = e.target.files[0]; if (!f) return;
   if (drone.on) { droneStop(); drone.on = false; $('droneOn').setAttribute('aria-pressed', false); $('droneOn').textContent = 'Off'; }
-  const m = f.name.match(/(\d{2,4}(?:\.\d+)?)/);
-  Object.assign(drone, { bytes: await f.arrayBuffer(), name: f.name, root: m ? +m[1] : 0, buffer: null });
-  try { await idb('readwrite', st => st.put({ bytes: drone.bytes, name: drone.name, root: drone.root }, 'drone')); } catch {}
+  // Only a clear "drone_221.40" style name sets the pitch; other digits in a name are ignored.
+  const m = f.name.match(/drone[_ -](\d{2,3}(?:\.\d+)?)/i), hz = m ? +m[1] : 0;
+  Object.assign(drone, { bytes: await f.arrayBuffer(), name: f.name, root: hz >= 60 && hz <= 700 ? hz : 0, follow: false, buffer: null });
+  await droneSave();
   droneShow(); if (ctx) await droneDecode();
 };
 $('droneForget').onclick = async () => {
-  droneStop(); Object.assign(drone, { bytes: null, name: '', root: 0, buffer: null, on: false });
+  droneStop(); Object.assign(drone, { bytes: null, name: '', root: 0, follow: false, buffer: null, on: false });
   $('droneOn').setAttribute('aria-pressed', false); $('droneOn').textContent = 'Off'; $('droneFile').value = '';
   try { await idb('readwrite', st => st.delete('drone')); } catch {}
   droneShow();
@@ -625,7 +636,7 @@ $('droneOn').onclick = async () => {
 };
 $('droneLvl').oninput = e => { $('droneLvlV').textContent = `${Math.round(e.target.value * 100)}%`;
   if (drone.src) drone.gain.gain.setTargetAtTime(+e.target.value, ctx.currentTime, 0.05); };
-idb('readonly', st => st.get('drone')).then(v => { if (v) { Object.assign(drone, v, { buffer: null }); droneShow(); } }).catch(() => {});
+idb('readonly', st => st.get('drone')).then(v => { if (v) { Object.assign(drone, { follow: false }, v, { buffer: null }); droneShow(); } }).catch(() => {});
 
 function tanpuraCardsRefresh() { tanpuraCard(0); tanpuraCard(1); }
 window.riyazProbe = () => ctx && { ctx, master };   // for automated checks
