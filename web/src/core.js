@@ -162,15 +162,34 @@ const Core = (() => {
   }
 
   // ---------- tabla ----------
-  // Modal synthesis, same stroke table as app/src/main/cpp/core/TablaVoice.h.
+  // Modal synthesis. Each mode is a PAIR of close frequencies (a real drumhead's
+  // near-degenerate modes), which beat and give the ring its "wah". Strokes start
+  // sharp and settle (tension relaxes), and every hit has a finger slap; the bayan
+  // also has a low thump. modes: [ratio, amp, t60 s, split]. glide: [cents, tau s].
+  // noise: [type 'bp'|'lp', amp, Hz, Q, decay s].
   const STROKES = {
-    Na:  { bayan: false, modes: [[1, .30, .18], [1.99, 1, .75], [2.98, .75, .60], [3.96, .45, .45], [4.97, .30, .35]], noise: [.35, 4500, 1.2, .006], bend: [.15, .03] },
-    Tin: { bayan: false, modes: [[1, .90, .70], [1.99, .65, .60], [2.98, .40, .45], [3.96, .20, .35], [4.97, .12, .30]], noise: [.20, 3000, 1.0, .006], bend: [.10, .03] },
-    Tun: { bayan: false, modes: [[1, 1, 1.3], [1.99, .25, .6], [2.98, .10, .4], [3.96, .05, .3]], noise: [.15, 1800, .9, .008], bend: [.20, .04] },
-    Ti:  { bayan: false, modes: [[1, .35, .05], [1.99, .25, .04], [2.98, .15, .03]], noise: [.55, 2200, .8, .018], bend: [0, 0] },
-    Ra:  { bayan: false, modes: [[1, .30, .045], [1.99, .20, .035], [2.98, .10, .03]], noise: [.45, 1600, .8, .016], bend: [0, 0] },
-    Ge:  { bayan: true, modes: [[1, 1, .9], [1.58, .25, .45], [2.14, .10, .30]], noise: [.10, 400, .7, .010], bend: [2.6, .11] },
-    Ke:  { bayan: true, modes: [[1, .5, .06], [1.58, .2, .04]], noise: [.60, 700, .6, .025], bend: [0, 0] },
+    Na:  { bayan: false, glide: [25, .03],
+           modes: [[1, .35, .15, .004], [2, 1, .80, .006], [3, .70, .60, .006], [4, .45, .45, .008],
+                   [5, .30, .35, .008], [6.1, .12, .12, .01], [7.3, .08, .08, .01]],
+           noise: [['bp', .25, 3500, 1, .004]] },
+    Tin: { bayan: false, glide: [15, .03],
+           modes: [[1, .80, .60, .003], [2, .55, .50, .005], [3, .35, .40, .006], [4, .15, .30, .008], [5, .08, .25, .008]],
+           noise: [['bp', .12, 2500, .8, .005]] },
+    Tun: { bayan: false, glide: [30, .05],
+           modes: [[1, 1, 1.2, .002], [2, .20, .50, .004], [3, .08, .35, .005]],
+           noise: [['bp', .08, 1500, .7, .008]] },
+    Ti:  { bayan: false, glide: [0, .01],
+           modes: [[1, .40, .06, .01], [2, .25, .05, .01], [3, .15, .04, .01]],
+           noise: [['bp', .50, 1800, .7, .015], ['lp', .15, 600, 0, .01]] },
+    Ra:  { bayan: false, glide: [0, .01],
+           modes: [[1, .35, .05, .01], [2, .20, .04, .01], [3, .10, .035, .01]],
+           noise: [['bp', .40, 1300, .7, .014], ['lp', .15, 500, 0, .01]] },
+    Ge:  { bayan: true, glide: [180, .08],
+           modes: [[1, 1, 1.0, .01], [1.59, .30, .50, .01], [2.14, .15, .35, .01], [2.65, .08, .25, .01]],
+           noise: [['lp', .50, 250, 0, .02], ['bp', .10, 600, .7, .008]] },
+    Ke:  { bayan: true, glide: [0, .01],
+           modes: [[1, .40, .05, .02], [1.59, .20, .04, .02]],
+           noise: [['bp', .70, 900, .5, .03], ['lp', .40, 300, 0, .02]] },
   };
   const BOLS = { Dha: ['Na', 'Ge'], Dhin: ['Tin', 'Ge'], Dhi: ['Tin', 'Ge'], Na: ['Na'], Ta: ['Na'], Tin: ['Tin'],
                  Tu: ['Tun'], Tun: ['Tun'], Ti: ['Ti'], Te: ['Ti'], Ra: ['Ra'], Ge: ['Ge'], Ghe: ['Ge'],
@@ -180,33 +199,66 @@ const Core = (() => {
   const dayanHz = sa => { let f = sa; while (f < 240) f *= 2; while (f >= 480) f /= 2; return f; };
   const bayanHz = sa => { let f = sa; while (f < 80) f *= 2; while (f >= 160) f /= 2; return f * 0.75; };
 
-  function renderStroke(name, baseHz, sr, seed = 7) {
+  // variant (0,1,2...) changes the tiny random details so repeated hits differ.
+  function renderStroke(name, baseHz, sr, variant = 0) {
     const sp = STROKES[name];
-    const len = Math.max(...sp.modes.map(m => m[2])) + 0.05, N = Math.floor(len * sr);
+    let s = (Math.imul(variant + 1, 0x9E3779B1) ^ 0x85EBCA6B) >>> 0 || 1;
+    const rnd = () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
+    for (let k = 0; k < 8; k++) rnd();                                   // decorrelate nearby seeds
+    const len = Math.max(...sp.modes.map(m => m[2])) * 1.2 + 0.05, N = Math.floor(len * sr);
     const out = new Float32Array(N);
-    let s = seed >>> 0 || 1; const rnd = () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
-    for (const [ratio, amp, t60] of sp.modes) {
-      const r = Math.exp(-6.907755 / (t60 * sr));
-      let ph = 0, env = 1;
-      for (let i = 0; i < N; i++) {
-        const bend = sp.bend[0] ? Math.pow(2, sp.bend[0] * Math.exp(-i / sr / sp.bend[1]) / 12) : 1;
-        const f = baseHz * bend * ratio;
-        if (f > 0.45 * sr) break;
-        out[i] += amp * env * Math.sin(ph);
-        ph += 2 * Math.PI * f / sr; env *= r;
+    const detune = Math.pow(2, (rnd() - 0.5) * 6 / 1200);              // +/-3 cents per hit
+    const [gc, gt] = sp.glide;
+    const glide = new Float32Array(N);
+    for (let i = 0; i < N; i++) glide[i] = Math.pow(2, gc * Math.exp(-i / sr / gt) / 1200);
+    for (const [ratio, amp, t60, split] of sp.modes) {
+      const a0 = amp * (0.92 + 0.16 * rnd());
+      // two close modes: the stronger rings a little longer than the weaker
+      for (const [df, w, tm] of [[1, 0.6, 1], [1 + split, 0.4, 0.7]]) {   // stronger mode on pitch
+        const f = baseHz * detune * ratio * df, r = Math.exp(-6.907755 / (t60 * tm * sr));
+        if (f * Math.pow(2, gc / 1200) > 0.45 * sr) continue;
+        let ph = rnd() * 0.3, env = a0 * w;
+        for (let i = 0; i < N; i++) {
+          out[i] += env * Math.sin(ph);
+          ph += 2 * Math.PI * f * glide[i] / sr; env *= r;
+          if (env < 1e-6) break;
+        }
       }
     }
-    // contact noise through a band-pass (RBJ)
-    const [nAmp, nHz, q, nT] = sp.noise;
-    const w = 2 * Math.PI * Math.min(nHz, 0.45 * sr) / sr, al = Math.sin(w) / (2 * q), a0 = 1 + al;
-    const b0 = al / a0, b2 = -al / a0, a1 = -2 * Math.cos(w) / a0, a2 = (1 - al) / a0;
-    let x1 = 0, x2 = 0, y1 = 0, y2 = 0, e = 1; const dec = Math.exp(-1 / (nT * sr));
-    for (let i = 0; i < N && e > 1e-4; i++) {
-      const x = rnd() * 2 - 1, y = b0 * x + b2 * x2 - a1 * y1 - a2 * y2;
-      x2 = x1; x1 = x; y2 = y1; y1 = y;
-      out[i] += nAmp * e * y * 3; e *= dec;
+    for (const [type, nAmp, hz, q, nT] of sp.noise) {
+      const dec = Math.exp(-1 / (nT * sr)); let e = nAmp;
+      if (type === 'bp') {
+        const w = 2 * Math.PI * Math.min(hz, 0.45 * sr) / sr, al = Math.sin(w) / (2 * q), a0 = 1 + al;
+        const b0 = al / a0, b2 = -al / a0, a1 = -2 * Math.cos(w) / a0, a2 = (1 - al) / a0;
+        let x1 = 0, x2 = 0, y1 = 0, y2 = 0;
+        for (let i = 0; i < N && e > 1e-5; i++) {
+          const x = rnd() * 2 - 1, y = b0 * x + b2 * x2 - a1 * y1 - a2 * y2;
+          x2 = x1; x1 = x; y2 = y1; y1 = y; out[i] += e * y * 3; e *= dec;
+        }
+      } else {                                         // one-pole low-pass thump
+        const c = Math.exp(-2 * Math.PI * hz / sr); let y = 0;
+        for (let i = 0; i < N && e > 1e-5; i++) { y = (1 - c) * (rnd() * 2 - 1) + c * y; out[i] += e * y * 6; e *= dec; }
+      }
     }
+    const atk = Math.floor(0.0008 * sr);               // 0.8 ms skin contact, no digital click
+    for (let i = 0; i < atk; i++) out[i] *= i / atk;
     return out;
+  }
+
+  // Small room impulse response (stereo, ~0.9 s): early reflections, then a tail whose highs fade first.
+  function roomIR(sr, seconds = 0.9, seed = 5) {
+    let s = seed; const rnd = () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
+    const N = Math.floor(seconds * sr), L = new Float32Array(N), R = new Float32Array(N);
+    for (const ch of [L, R]) {
+      let lp = 0;
+      for (let i = Math.floor(0.008 * sr); i < N; i++) {
+        const t = i / sr, c = Math.min(0.97, 0.2 + t * 1.6);   // darker as it decays
+        lp = (1 - c) * (rnd() * 2 - 1) + c * lp;
+        ch[i] = lp * Math.exp(-t / 0.22) * 2.2;
+      }
+      for (let k = 0; k < 6; k++) ch[Math.floor((0.006 + 0.03 * rnd()) * sr)] += 0.5 * (rnd() - 0.3);
+    }
+    return [L, R];
   }
 
   // ---------- taals ----------
@@ -237,6 +289,6 @@ const Core = (() => {
 
   return { centsToRatio, ratioToCents, SWARA_CENTS, SWARA_NAME, parseNote, noteCents, noteHz, RAGAS,
            ragaSwaras, nearestSwara, FIRST, FIRST_ROLE, ROLE_RATIO, strings, gapSeconds, genPluck,
-           STROKES, BOLS, dayanHz, bayanHz, renderStroke, TAALS };
+           STROKES, BOLS, dayanHz, bayanHz, renderStroke, roomIR, TAALS };
 })();
 if (typeof module !== 'undefined') module.exports = Core;

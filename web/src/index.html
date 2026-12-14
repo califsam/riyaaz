@@ -123,10 +123,13 @@ label b{color:var(--ink);font-weight:600}
   </section>
 
   <section class="card wide" aria-labelledby="h-bank">
-    <h2 id="h-bank"><span>Your tanpura recordings</span></h2>
-    <p class="note">Single-string plucks named <b>role_Hz.wav</b>, for example pa_165.wav, sa_220.wav, lowsa_110.wav (roles: pa, ma, ni, sa, lowsa, re, ga, dha). They replace the placeholders and are retuned to your Sa. They stay in this browser tab only.</p>
+    <h2 id="h-bank"><span>Your recordings</span></h2>
+    <p class="note">Tanpura: single-string plucks named <b>role_Hz.wav</b>, for example pa_165.wav, sa_220.wav, lowsa_110.wav (roles: pa, ma, ni, sa, lowsa, re, ga, dha). They replace the placeholders and are retuned to your Sa. They stay in this browser tab only.</p>
     <div class="row"><input type="file" id="files" accept="audio/*,.wav,.flac,.mp3" multiple aria-label="Load recordings"><button id="clearBank">Use placeholders</button></div>
     <ul id="bank"></ul>
+    <p class="note">Tabla strokes: name each file after its stroke, <b>na, tin, tun, ti, ra, ge, ke</b>, adding the dayan's pitch so it can be retuned to your Sa, for example na_277.wav, tin_277.wav, ge.wav, ke.wav. Several files per stroke (na_277_2.wav) are played in turn. Dha, Dhin and the rest are built from these.</p>
+    <div class="row"><input type="file" id="tfiles" accept="audio/*,.wav,.flac,.mp3" multiple aria-label="Load tabla strokes"><button id="clearTabla">Use synthesized tabla</button></div>
+    <ul id="tbank"></ul>
   </section>
 </main>
 
@@ -164,6 +167,13 @@ function initAudio() {
   busT = [0, 1].map(i => { const g = ctx.createGain(); g.gain.value = state.tp[i].level; g.connect(master); return g; });
   busTabla = ctx.createGain(); busTabla.gain.value = state.tabla.level; busTabla.connect(master);
   busSwar = ctx.createGain(); busSwar.gain.value = 0.35; busSwar.connect(master);
+  // One small room for every instrument: tabla gets more of it than the tanpuras.
+  const room = ctx.createConvolver(), [L, R] = C.roomIR(ctx.sampleRate);
+  const ir = ctx.createBuffer(2, L.length, ctx.sampleRate); ir.copyToChannel(L, 0); ir.copyToChannel(R, 1);
+  room.normalize = true; room.buffer = ir;
+  const wet = ctx.createGain(); wet.gain.value = 0.9; room.connect(wet); wet.connect(master);
+  const send = (bus, amt) => { const g = ctx.createGain(); g.gain.value = amt; bus.connect(g); g.connect(room); };
+  send(busTabla, 0.22); busT.forEach(b => send(b, 0.12)); send(busSwar, 0.15);
   startWorker(); renderTabla(); setInterval(tick, 25); requestAnimationFrame(draw);
 }
 
@@ -259,20 +269,30 @@ let tablaBufs = {}, tablaRun = { idx: 0, cycleStart: 0, cycle: 0 }, tablaTimer =
 function tablaRoot() { const s = saHz(); return state.tabla.tune === 'Pa' ? s * 1.5 : state.tabla.tune === 'Ma' ? s * 4 / 3 : s; }
 function renderTabla() {
   const d = C.dayanHz(tablaRoot()), b = C.bayanHz(saHz());
-  for (const name of Object.keys(C.STROKES)) {
-    const x = C.renderStroke(name, C.STROKES[name].bayan ? b : d, ctx.sampleRate);
-    let pk = 0; for (const v of x) pk = Math.max(pk, Math.abs(v));
-    for (let i = 0; i < x.length; i++) x[i] *= 0.5 / pk;
-    const buf = ctx.createBuffer(1, x.length, ctx.sampleRate); buf.copyToChannel(x, 0);
-    tablaBufs[name] = buf;
+  for (const name of Object.keys(C.STROKES)) {       // 3 slightly different hits per stroke
+    const xs = [0, 1, 2].map(v => C.renderStroke(name, C.STROKES[name].bayan ? b : d, ctx.sampleRate, v));
+    let pk = 0; for (const v of xs[0]) pk = Math.max(pk, Math.abs(v));
+    tablaBufs[name] = xs.map(x => {
+      for (let i = 0; i < x.length; i++) x[i] *= 0.5 / pk;
+      const buf = ctx.createBuffer(1, x.length, ctx.sampleRate); buf.copyToChannel(x, 0); return buf;
+    });
   }
   $('tablaTuneV').textContent = `${state.tabla.tune} · dayan ${d.toFixed(1)} Hz`;
 }
 function renderTablaSoon() { clearTimeout(tablaTimer); tablaTimer = setTimeout(() => ctx && renderTabla(), 120); }
+const tablaBank = new Map();      // stroke -> [{buffer, root (Hz, dayan only) }]
 function hitTabla(ev, when) {
+  const vel = ev.vel * (0.93 + 0.14 * rnd());
   for (const s of ev.strokes) {
-    const src = ctx.createBufferSource(); src.buffer = tablaBufs[s];
-    const g = ctx.createGain(); g.gain.value = ev.vel * (C.STROKES[s].bayan ? 0.9 : 0.75);
+    const src = ctx.createBufferSource(), mine = tablaBank.get(s);
+    if (mine && mine.length) {                    // your recording, retuned to the dayan pitch
+      const x = mine[Math.floor(rnd() * mine.length)];
+      src.buffer = x.buffer;
+      if (x.root && !C.STROKES[s].bayan) src.playbackRate.value = C.dayanHz(tablaRoot()) / x.root;
+    } else {
+      const v = tablaBufs[s]; src.buffer = v[Math.floor(rnd() * v.length)];
+    }
+    const g = ctx.createGain(); g.gain.value = vel * (C.STROKES[s].bayan ? 0.9 : 0.75);
     const p = ctx.createStereoPanner(); p.pan.value = C.STROKES[s].bayan ? -0.15 : 0.15;
     src.connect(g); g.connect(p); p.connect(busTabla); src.start(when);
   }
@@ -300,7 +320,7 @@ function tick() {
       const ev = T.events[tablaRun.idx];
       const when = tablaRun.cycleStart + ev.pos * spb();
       if (when >= horizon) break;
-      if (when >= now - 0.01) hitTabla(ev, Math.max(now, when));
+      if (when >= now - 0.01) hitTabla(ev, Math.max(now, when + (rnd() - 0.5) * 0.008));   // +/-4 ms feel
       if (ev.pos === ev.matra) visuals.push({ t: when, kind: 'matra', m: ev.matra });
       tablaRun.idx++;
       if (tablaRun.idx >= T.events.length) { tablaRun.idx = 0; tablaRun.cycleStart += T.beats * spb(); }
@@ -514,6 +534,25 @@ $('files').onchange = async e => {
     bad.map(n => `<li>Skipped ${n.replace(/[&<>"']/g, '')}: name it like pa_165.wav</li>`).join('');
   genStatus();
 };
+$('tfiles').onchange = async e => {
+  if (!ensureStarted()) return;
+  const bad = [];
+  for (const f of e.target.files) {
+    const m = f.name.match(/^(na|tin|tun|ti|ra|ge|ke)(?:_(\d+(?:\.\d+)?))?/i);
+    if (!m) { bad.push(f.name); continue; }
+    try {
+      const buffer = await ctx.decodeAudioData(await f.arrayBuffer());
+      const st = m[1][0].toUpperCase() + m[1].slice(1).toLowerCase();
+      if (!tablaBank.has(st)) tablaBank.set(st, []);
+      tablaBank.get(st).push({ buffer, root: m[2] ? +m[2] : 0, name: f.name });
+    } catch { bad.push(f.name); }
+  }
+  const esc = n => n.replace(/[&<>"']/g, '');
+  $('tbank').innerHTML = [...tablaBank.entries()].flatMap(([st, l]) => l.map(x =>
+    `<li>${st}: ${esc(x.name)}${x.root ? ` · ${x.root} Hz` : ''} · ${x.buffer.duration.toFixed(2)} s</li>`)).join('') +
+    bad.map(n => `<li>Skipped ${esc(n)}: name it like na_277.wav or ge.wav</li>`).join('');
+};
+$('clearTabla').onclick = () => { tablaBank.clear(); $('tbank').innerHTML = ''; $('tfiles').value = ''; };
 $('clearBank').onclick = () => { bank.clear(); $('bank').innerHTML = ''; $('files').value = ''; genStatus(); };
 
 function tanpuraCardsRefresh() { tanpuraCard(0); tanpuraCard(1); }

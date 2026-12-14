@@ -65,9 +65,18 @@ check('Pluck level', Math.abs(pk - 0.7) < 1e-6);
 
 // tabla: dayan pitch follows Sa
 const dh = C.dayanHz(220);
-const tun = C.renderStroke('Tun', dh, sr);
-const ft = pitchNear(tun, sr, dh, 0.05, 0.6);
-check('Dayan tuned to Sa (A3 -> A4)', dh === 440 && Math.abs(C.ratioToCents(ft / 440)) < 2, `${ft.toFixed(2)} Hz`);
+// each hit varies by up to +/-3 cents on purpose; the average must sit on Sa
+const errs = [0, 1, 2, 3, 4, 5].map(v => C.ratioToCents(pitchNear(C.renderStroke('Tun', dh, sr, v), sr, dh, 0.15, 0.8) / 440));
+const mean = errs.reduce((a, b) => a + b) / errs.length;
+check('Dayan tuned to Sa (A3 -> A4)', dh === 440 && Math.abs(mean) < 2 && errs.every(e => Math.abs(e) < 5),
+      `hits ${errs.map(e => e.toFixed(1)).join(' ')} c, mean ${mean.toFixed(2)} c`);
+const v0 = C.renderStroke('Na', dh, sr, 0), v1 = C.renderStroke('Na', dh, sr, 1);
+let diff = 0; for (let i = 0; i < 4000; i++) diff += Math.abs(v0[i] - v1[i]);
+check('Repeated hits differ', diff > 1, `sum |diff| ${diff.toFixed(1)} over first 4000 samples`);
+const [irL, irR] = C.roomIR(sr);
+let cross = 0, eL = 0, eR = 0; for (let i = 0; i < irL.length; i++) { cross += irL[i] * irR[i]; eL += irL[i] ** 2; eR += irR[i] ** 2; }
+const corr = cross / Math.sqrt(eL * eR);
+check('Room reverb is stereo', irL.length === Math.floor(0.9 * sr) && Math.abs(corr) < 0.2, `L/R correlation ${corr.toFixed(3)}`);
 check('Dayan for C#3 Sa', Math.abs(C.dayanHz(138.59) - 277.18) < 0.01, C.dayanHz(138.59).toFixed(2) + ' Hz');
 const na = C.renderStroke('Na', dh, sr); let nk = 0; for (const v of na) nk = Math.max(nk, Math.abs(v));
 check('Na stroke renders', na.length > sr * 0.5 && nk > 0.5 && nk < 6, `peak ${nk.toFixed(2)}`);
