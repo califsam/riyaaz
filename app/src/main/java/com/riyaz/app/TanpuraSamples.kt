@@ -7,13 +7,13 @@ import android.util.Log
  * Loads single-string tanpura plucks from assets/tanpura/.
  *
  * File names say what each pluck is: <role>_<recordedHz>[_<variant>].wav
- *   role: pa, ma, ni, sa, lowsa      e.g. pa_103.94.wav, sa_138.59_2.wav, lowsa_69.30.wav
+ *   role: pa, ma, ni, sa, lowsa, re, ga, dha      e.g. pa_103.94.wav, sa_138.59_2.wav, lowsa_69.30.wav
  * Several recordings per role (different pitches or different plucks) are welcome:
  * the engine picks the closest pitch and rotates between equally close takes.
  */
 object TanpuraSamples {
-    private val ROLES = mapOf("pa" to 0, "ma" to 1, "ni" to 2, "sa" to 3, "lowsa" to 4)
-    private val NAME = Regex("""^(pa|ma|ni|sa|lowsa)_(\d+(?:\.\d+)?)(?:_\w+)?\.wav$""", RegexOption.IGNORE_CASE)
+    private val ROLES = mapOf("pa" to 0, "ma" to 1, "ni" to 2, "sa" to 3, "lowsa" to 4, "re" to 5, "ga" to 6, "dha" to 7)
+    private val NAME = Regex("""^(pa|ma|ni|sa|lowsa|re|ga|dha)_(\d+(?:\.\d+)?)(?:_\w+)?\.wav$""", RegexOption.IGNORE_CASE)
 
     /** Returns the number of plucks loaded (0 if the folder is missing or empty). Call off the UI thread. */
     fun load(context: Context): Int {

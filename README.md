@@ -8,6 +8,7 @@ An Android practice companion for Indian classical music. It has a C++ audio eng
 |---|---|---|
 | 1 | Audio engine: Oboe stream, mixer, click-free parameters, JNI bridge, test bench UI | **Done** |
 | 2 | Sample-based tanpura: recorded single-string plucks, sample-accurate scheduler, retuning by playback rate | **Engine done, needs real recordings** |
+| 2b | Two tanpuras (own first string, level, pan, pattern, cycle), 5/6-beat patterns, Re/Ga/Dha first strings | **Done** |
 | 3 | Synthesized tabla + loop sequencer (theka), raga scale engine (shruti offsets) | Next |
 | 4 | Three tabs (Studio / Ragas / Settings) and a persistent playback bar wired to C++ | |
 
@@ -38,13 +39,13 @@ desktop/
 
 ## Design decisions
 
-**Tanpura = individual recorded plucks, not a loop.** Each string is a separate recording, triggered Pa – Sa – Sa – low Sa by a sample-accurate scheduler. Tempo is only the gap between triggers, so it never affects pitch. Pitch is each pluck's playback rate (target Hz ÷ recorded Hz), so any Sa works. Recording each role at two or three pitches keeps the retuning small, which keeps it natural. Re-plucking a string damps its previous ring, the two middle Sa strings are 1.2 cents apart, and humanize adds small timing and strength variation.
+**Tanpura = individual recorded plucks, not a loop.** Each string is a separate recording, triggered Pa – Sa – Sa – low Sa by a sample-accurate scheduler. Tempo is only the gap between triggers, so it never affects pitch. Pitch is each pluck's playback rate (target Hz ÷ recorded Hz), so any Sa works. Recording each role at two or three pitches keeps the retuning small, which keeps it natural. Patterns are 5-beat (Pa Sa Sa sa + one rest beat) or 6-beat (two rest beats). Two tanpuras run independently: by default Pa on the left and Ni on the right, the second starting half a cycle later. Re-plucking a string damps its previous ring, the two middle Sa strings are 1.2 cents apart, and humanize adds small timing and strength variation.
 
 **No phase vocoder.** Plucks are retuned by resampling, which changes each pluck's length a little but not the rhythm, because the scheduler owns the timing. The tabla will be synthesized, so its pitch is just a parameter.
 
 ## Tanpura samples
 
-Put WAVs in `app/src/main/assets/tanpura/`, named `<role>_<recordedHz>[_<variant>].wav` (role = `pa`, `ma`, `ni`, `sa`, `lowsa`). Each file is one pluck of one string with the others damped. Start at the attack and let it ring out for 6 to 10 s. Use .wav or .flac on Android, because .caf is Apple-only. Check the license of any recording you ship.
+Put WAVs in `app/src/main/assets/tanpura/`, named `<role>_<recordedHz>[_<variant>].wav` (role = `pa`, `ma`, `ni`, `sa`, `lowsa`, `re`, `ga`, `dha`). Each file is one pluck of one string with the others damped. Start at the attack and let it ring out for 6 to 10 s. Use .wav or .flac on Android, because .caf is Apple-only. Check the license of any recording you ship.
 
 `desktop/tools/make_placeholder_plucks.py [SaHz] [outdir] [softness 0-1, default 0.6]` writes synthetic stand-in plucks, modeled on measurements of a reference tanpura:
 

@@ -20,7 +20,8 @@ SR, SEC = 48000, 9.0
 SA = float(sys.argv[1]) if len(sys.argv) > 1 else 220.0
 OUT = sys.argv[2] if len(sys.argv) > 2 else "placeholder_samples"
 SOFT = float(sys.argv[3]) if len(sys.argv) > 3 else 0.6
-ROLES = {"pa": 0.75, "ma": 2 / 3, "ni": 15 / 16, "sa": 1.0, "lowsa": 0.5}
+ROLES = {"pa": 0.75, "ma": 2 / 3, "ni": 15 / 16, "sa": 1.0, "lowsa": 0.5,
+         "re": 9 / 16, "ga": 5 / 8, "dha": 5 / 6}
 
 
 def tilt_db(f):

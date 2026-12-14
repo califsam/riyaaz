@@ -24,7 +24,8 @@ public:
 
     Mixer& mixer() { return mixer_; }
     SineSource& testTone() { return testTone_; }
-    TanpuraSampler& tanpura() { return tanpura_; }
+    static constexpr int kTanpuras = 2;
+    TanpuraSampler& tanpura(int i) { return tanpuras_[i < 0 ? 0 : (i >= kTanpuras ? kTanpuras - 1 : i)]; }
 
     // Tanpura samples: add plucks one by one (UI thread), then commit them as a bank.
     // Committed banks are kept alive for the engine's lifetime, because voices on the
@@ -33,8 +34,8 @@ public:
     int commitTanpuraBank();   // returns number of samples in the new bank
 
     // One Sa for every instrument, so the drone and tabla can never disagree.
-    void setSaHz(float hz)      { testTone_.setSaHz(hz); tanpura_.setSaHz(hz); }
-    void setFineCents(float c)  { testTone_.setCents(c); tanpura_.setFineCents(c); }
+    void setSaHz(float hz)      { testTone_.setSaHz(hz); for (auto& t : tanpuras_) t.setSaHz(hz); }
+    void setFineCents(float c)  { testTone_.setCents(c); for (auto& t : tanpuras_) t.setFineCents(c); }
 
     int32_t sampleRate() const;
     int32_t framesPerBurst() const;
@@ -55,7 +56,7 @@ private:
     std::shared_ptr<oboe::AudioStream> stream_;
     Mixer mixer_;
     SineSource testTone_;
-    TanpuraSampler tanpura_;
+    TanpuraSampler tanpuras_[kTanpuras];
     std::unique_ptr<SampleBank> building_;
     std::vector<std::unique_ptr<SampleBank>> banks_;
     bool playing_ = false;

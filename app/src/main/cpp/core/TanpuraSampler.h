@@ -23,7 +23,8 @@ namespace riyaz {
 // pluck has a little human variation in timing and strength.
 class TanpuraSampler : public AudioSource {
 public:
-    enum FirstString : int { Pa = 0, Ma = 1, Ni = 2, Sa = 3 };   // Sa = low Sa as first string
+    // First-string tuning. Sa = low Sa as the first string.
+    enum FirstString : int { Pa = 0, Ma = 1, Ni = 2, Sa = 3, Re = 4, Ga = 5, Dha = 6 };
 
     void prepare(double sampleRate) override {
         sr_ = sampleRate;
@@ -45,6 +46,14 @@ public:
     void setCycleSeconds(float s)  { cycle_.store(s < 1.5f ? 1.5f : (s > 10.f ? 10.f : s)); }
     void setFirstString(int fs)    { first_.store(fs); }
     void setHumanize(float h)      { humanize_.store(h < 0.f ? 0.f : (h > 1.f ? 1.f : h)); }
+    // Beats per cycle: Pa, Sa, Sa, low Sa on beats 1-4, then (beats - 4) beats of rest.
+    // 5 = one rest beat, 6 = two. (4 = no rest.)
+    void setPatternBeats(int b)    { beats_.store(b < 4 ? 4 : (b > 8 ? 8 : b)); }
+    // Where this tanpura sits in the stereo field (-1 left .. +1 right).
+    void setPan(float p)           { pan_.store(p < -1.f ? -1.f : (p > 1.f ? 1.f : p)); }
+    // Start this many cycles late when switched on (0..1), so two tanpuras don't pluck together.
+    void setStartOffset(float f)   { startOffset_.store(f < 0.f ? 0.f : (f > 1.f ? 1.f : f)); }
+    void setSeed(uint32_t seed)    { rng_ = seed ? seed : 1u; }
 
     // Role and just-intonation ratio (to middle Sa) of each of the four strings.
     static StringRole slotRole(int slot, int first) {
@@ -53,6 +62,9 @@ public:
                 case Pa: return StringRole::Pa;
                 case Ma: return StringRole::Ma;
                 case Ni: return StringRole::Ni;
+                case Re: return StringRole::Re;
+                case Ga: return StringRole::Ga;
+                case Dha: return StringRole::Dha;
                 default: return StringRole::LowSa;
             }
         }
@@ -63,7 +75,10 @@ public:
             switch (first) {
                 case Pa: return 3.0 / 4.0;
                 case Ma: return 2.0 / 3.0;
-                case Ni: return 15.0 / 16.0;
+                case Ni: return 15.0 / 16.0;   // mandra Ni
+                case Re: return 9.0 / 16.0;    // mandra Re
+                case Ga: return 5.0 / 8.0;     // mandra Ga
+                case Dha: return 5.0 / 6.0;    // mandra Dha
                 default: return 0.5;
             }
         }
@@ -79,7 +94,11 @@ public:
             for (auto& v : voices_) v.active = false;
         }
         const bool on = enabled_.load(std::memory_order_relaxed) && bank_ && !bank_->empty();
-        if (on && !wasOn_ && activeVoices() == 0) gain_.snapToTarget();   // first pluck at full level
+        if (on && !wasOn_) {
+            if (activeVoices() == 0) gain_.snapToTarget();               // first pluck at full level
+            samplesToPluck_ = static_cast<int64_t>(startOffset_.load() * cycle_.load() * sr_);
+            nextSlot_ = 0;
+        }
         wasOn_ = on;
         int32_t done = 0;
         while (done < numFrames) {
@@ -132,20 +151,25 @@ private:
             for (auto& c : voices_) if (!c.active) { v = &c; break; }
             if (!v) { v = &voices_[0]; for (auto& c : voices_) if (c.pos > v->pos) v = &c; }
             const float h = humanize_.load(std::memory_order_relaxed);
-            static constexpr float pans[4] = {-0.35f, -0.12f, 0.12f, 0.35f};
+            static constexpr float spread[4] = {-0.35f, -0.12f, 0.12f, 0.35f};
+            const float c = pan_.load(std::memory_order_relaxed);
+            float pan = c + spread[slot] * (1.f - 0.6f * std::fabs(c));   // narrower when panned hard
+            pan = pan < -1.f ? -1.f : (pan > 1.f ? 1.f : pan);
             *v = Voice{};
             v->active = true; v->s = s; v->slot = slot;
             v->hzRatio = hz / saHz_.target() / s->rootHz;    // multiply by live Sa for Hz/rootHz
             v->srRatio = s->audio.sampleRate / sr_;
             v->amp = s->gain * (1.f + h * 0.3f * (rand01() - 0.5f));   // about +/-1.3 dB at full humanize
-            v->panL = std::sqrt(0.5f * (1.f - pans[slot]));
-            v->panR = std::sqrt(0.5f * (1.f + pans[slot]));
+            v->panL = std::sqrt(0.5f * (1.f - pan));
+            v->panR = std::sqrt(0.5f * (1.f + pan));
         }
 
-        static constexpr double gaps[4] = {0.2, 0.2, 0.2, 0.4};   // fraction of the cycle
+        // One beat per string; the last string also gets the rest beats.
+        const int beats = beats_.load(std::memory_order_relaxed);
+        const double gapBeats = slot == 3 ? beats - 3 : 1;
         const float h = humanize_.load(std::memory_order_relaxed);
         const double jitter = h * 0.012 * (rand01() - 0.5);       // up to +/-6 ms
-        samplesToPluck_ = static_cast<int64_t>((gaps[slot] * cycle_.load() + jitter) * sr_);
+        samplesToPluck_ = static_cast<int64_t>((gapBeats / beats * cycle_.load() + jitter) * sr_);
         if (samplesToPluck_ < 1) samplesToPluck_ = 1;
         nextSlot_ = (slot + 1) & 3;
     }
@@ -205,6 +229,9 @@ private:
     std::atomic<float> cycle_{4.0f};
     std::atomic<float> humanize_{0.5f};
     std::atomic<int>   first_{Pa};
+    std::atomic<int>   beats_{5};
+    std::atomic<float> pan_{0.f};
+    std::atomic<float> startOffset_{0.f};
     SmoothedValue saHz_{220.0f};
     SmoothedValue gain_{0.f};
 };

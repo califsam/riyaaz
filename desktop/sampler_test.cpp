@@ -55,7 +55,8 @@ static SampleBank loadBank(const char* dir) {
     SampleBank bank;
     const std::pair<const char*, StringRole> roles[] = {
         {"lowsa_", StringRole::LowSa}, {"pa_", StringRole::Pa}, {"ma_", StringRole::Ma},
-        {"ni_", StringRole::Ni}, {"sa_", StringRole::Sa}};
+        {"ni_", StringRole::Ni}, {"sa_", StringRole::Sa}, {"re_", StringRole::Re},
+        {"ga_", StringRole::Ga}, {"dha_", StringRole::Dha}};
     for (auto& e : std::filesystem::directory_iterator(dir)) {
         const std::string name = e.path().filename().string();
         for (auto& [prefix, role] : roles) {
@@ -83,7 +84,10 @@ int main() {
     {
         TanpuraSampler t; t.setBank(&clicks); t.setHumanize(0.f); t.setCycleSeconds(4.f);
         t.setSaHz(100.f); t.setEnabled(true);
-        auto r = render(t, 16.0, [&](size_t f){ if (f == size_t(8.5 * SR)) t.setCycleSeconds(2.5f); });
+        auto r = render(t, 16.0, [&](size_t f){
+            if (f == size_t(8.5 * SR)) t.setCycleSeconds(2.5f);
+            if (f == size_t(12.5 * SR)) t.setPatternBeats(6);
+        });
         std::FILE* f = std::fopen("timing.txt", "w");
         bool prevHigh = false;
         for (size_t i = 0; i < r.out.size() / 2; ++i) {
@@ -104,12 +108,23 @@ int main() {
         std::printf("cycle %.1f s: CPU avg %.1f us, worst %.1f us per burst (budget %.0f us)\n",
                     cyc, r.avgUs, r.worstUs, 1e6 * BURST / SR);
     }
-    // ---- 3. the A3 demo: 20 s, tempo change at 10 s ----
+    // ---- 3. the A3 demo: two tanpuras, Pa (left) and Ni (right, half a cycle later) ----
     {
-        TanpuraSampler t; t.setBank(&bank); t.setCycleSeconds(3.43f); t.setSaHz(220.f); t.setFineCents(11.f);
-        t.setEnabled(true);
-        auto r = render(t, 20.0, [](size_t){});
-        writeWav("tanpura_A3.wav", r.out);
+        TanpuraSampler t1, t2;
+        Mixer mixer; mixer.addSource(&t1); mixer.addSource(&t2); mixer.prepare(SR); mixer.setMasterGain(1.0f);
+        t1.setFirstString(TanpuraSampler::Pa); t1.setPan(-0.45f); t1.setSeed(11);
+        t2.setFirstString(TanpuraSampler::Ni); t2.setPan(0.45f);  t2.setSeed(29); t2.setStartOffset(0.5f);
+        for (auto* t : {&t1, &t2}) {
+            t->setBank(&bank); t->setCycleSeconds(3.43f); t->setSaHz(220.f); t->setFineCents(11.f);
+            t->setLevel(0.6f); t->setEnabled(true);
+        }
+        std::vector<float> out(20 * SR * 2), block(BURST * 2);
+        for (size_t f = 0; f + BURST <= out.size() / 2; f += BURST) {
+            mixer.render(block.data(), BURST);
+            std::copy(block.begin(), block.end(), out.begin() + f * 2);
+        }
+        writeWav("tanpura_A3.wav", out);
+        writeWav("two_tanpuras.wav", out);
     }
     std::printf("done\n");
 }

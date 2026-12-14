@@ -13,16 +13,21 @@ object NativeAudio {
     external fun setSaHz(hz: Float)
     external fun setFineCents(cents: Float)
 
-    external fun setTanpuraEnabled(on: Boolean)
-    external fun setTanpuraLevel(level: Float)
-    /** 0 = Pa, 1 = Ma, 2 = Ni, 3 = Sa */
-    external fun setTanpuraFirstString(string: Int)
-    /** Seconds for one Pa-Sa-Sa-low Sa cycle (1.5 to 10). */
-    external fun setTanpuraCycleSeconds(seconds: Float)
+    // Tanpura controls. `t` is the tanpura number: 0 = Tanpura 1, 1 = Tanpura 2.
+    external fun setTanpuraEnabled(t: Int, on: Boolean)
+    external fun setTanpuraLevel(t: Int, level: Float)
+    /** -1 = left .. +1 = right */
+    external fun setTanpuraPan(t: Int, pan: Float)
+    /** 0 Pa, 1 Ma, 2 Ni, 3 Sa (low), 4 Re, 5 Ga, 6 Dha */
+    external fun setTanpuraFirstString(t: Int, string: Int)
+    /** Seconds for one full cycle (1.5 to 10). */
+    external fun setTanpuraCycleSeconds(t: Int, seconds: Float)
+    /** 5 = Pa Sa Sa sa + 1 rest beat, 6 = + 2 rest beats. */
+    external fun setTanpuraPatternBeats(t: Int, beats: Int)
     /** 0 = machine-exact, 1 = natural variation in pluck timing and strength. */
-    external fun setTanpuraHumanize(amount: Float)
+    external fun setTanpuraHumanize(t: Int, amount: Float)
 
-    /** role: 0 Pa, 1 Ma, 2 Ni, 3 Sa, 4 low Sa. rootHz: pitch the string was recorded at. */
+    /** role: 0 Pa, 1 Ma, 2 Ni, 3 Sa, 4 low Sa, 5 Re, 6 Ga, 7 Dha. rootHz: pitch the string was recorded at. */
     external fun addTanpuraSample(role: Int, rootHz: Float, wav: ByteArray): Boolean
     /** Publishes the samples added so far to the audio thread. Returns the sample count. */
     external fun commitTanpuraBank(): Int

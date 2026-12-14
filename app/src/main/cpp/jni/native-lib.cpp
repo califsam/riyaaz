@@ -21,11 +21,14 @@ JNIEXPORT void JNICALL FN(setToneEnabled)(JNIEnv*, jobject, jboolean on) { engin
 JNIEXPORT void JNICALL FN(setSaHz)(JNIEnv*, jobject, jfloat hz) { engine().setSaHz(hz); }
 JNIEXPORT void JNICALL FN(setFineCents)(JNIEnv*, jobject, jfloat c) { engine().setFineCents(c); }
 
-JNIEXPORT void JNICALL FN(setTanpuraEnabled)(JNIEnv*, jobject, jboolean on) { engine().tanpura().setEnabled(on); }
-JNIEXPORT void JNICALL FN(setTanpuraLevel)(JNIEnv*, jobject, jfloat l) { engine().tanpura().setLevel(l); }
-JNIEXPORT void JNICALL FN(setTanpuraFirstString)(JNIEnv*, jobject, jint s) { engine().tanpura().setFirstString(s); }
-JNIEXPORT void JNICALL FN(setTanpuraCycleSeconds)(JNIEnv*, jobject, jfloat s) { engine().tanpura().setCycleSeconds(s); }
-JNIEXPORT void JNICALL FN(setTanpuraHumanize)(JNIEnv*, jobject, jfloat h) { engine().tanpura().setHumanize(h); }
+// Tanpura controls: first argument is the tanpura number (0 or 1).
+JNIEXPORT void JNICALL FN(setTanpuraEnabled)(JNIEnv*, jobject, jint t, jboolean on) { engine().tanpura(t).setEnabled(on); }
+JNIEXPORT void JNICALL FN(setTanpuraLevel)(JNIEnv*, jobject, jint t, jfloat l) { engine().tanpura(t).setLevel(l); }
+JNIEXPORT void JNICALL FN(setTanpuraPan)(JNIEnv*, jobject, jint t, jfloat p) { engine().tanpura(t).setPan(p); }
+JNIEXPORT void JNICALL FN(setTanpuraFirstString)(JNIEnv*, jobject, jint t, jint s) { engine().tanpura(t).setFirstString(s); }
+JNIEXPORT void JNICALL FN(setTanpuraCycleSeconds)(JNIEnv*, jobject, jint t, jfloat s) { engine().tanpura(t).setCycleSeconds(s); }
+JNIEXPORT void JNICALL FN(setTanpuraPatternBeats)(JNIEnv*, jobject, jint t, jint b) { engine().tanpura(t).setPatternBeats(b); }
+JNIEXPORT void JNICALL FN(setTanpuraHumanize)(JNIEnv*, jobject, jint t, jfloat h) { engine().tanpura(t).setHumanize(h); }
 
 JNIEXPORT jboolean JNICALL FN(addTanpuraSample)(JNIEnv* env, jobject, jint role, jfloat rootHz, jbyteArray wav) {
     const jsize len = env->GetArrayLength(wav);

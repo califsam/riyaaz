@@ -7,7 +7,7 @@ namespace riyaz {
 
 // What a recorded pluck is, musically. The same recording can serve any Sa:
 // the player retunes it by changing playback rate.
-enum class StringRole : int { Pa = 0, Ma = 1, Ni = 2, Sa = 3, LowSa = 4, Count = 5 };
+enum class StringRole : int { Pa = 0, Ma = 1, Ni = 2, Sa = 3, LowSa = 4, Re = 5, Ga = 6, Dha = 7, Count = 8 };
 
 struct PluckSample {
     AudioData audio;

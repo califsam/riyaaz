@@ -9,7 +9,12 @@ namespace riyaz {
 
 AudioEngine::AudioEngine() {
     mixer_.addSource(&testTone_);
-    mixer_.addSource(&tanpura_);
+    // Like a vocalist's usual setup: tanpura 1 on Pa, left; tanpura 2 on Ni, right,
+    // starting half a cycle later so the two don't pluck together.
+    for (int i = 0; i < kTanpuras; ++i) mixer_.addSource(&tanpuras_[i]);
+    tanpuras_[0].setFirstString(TanpuraSampler::Pa); tanpuras_[0].setPan(-0.45f); tanpuras_[0].setSeed(11);
+    tanpuras_[1].setFirstString(TanpuraSampler::Ni); tanpuras_[1].setPan(0.45f);  tanpuras_[1].setSeed(29);
+    tanpuras_[1].setStartOffset(0.5f);
 }
 AudioEngine::~AudioEngine() { stop(); }
 
@@ -100,7 +105,7 @@ int AudioEngine::commitTanpuraBank() {
     std::lock_guard<std::mutex> g(lock_);
     if (!building_) return 0;
     const int n = static_cast<int>(building_->size());
-    tanpura_.setBank(building_.get());
+    for (auto& t : tanpuras_) t.setBank(building_.get());
     banks_.push_back(std::move(building_));
     LOGI("tanpura bank committed: %d samples", n);
     return n;
