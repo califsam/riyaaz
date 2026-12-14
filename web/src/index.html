@@ -1,0 +1,527 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Riyaz practice drone</title>
+<meta name="claude:search" content="A browser practice companion for Indian classical music: two tanpuras, a tabla playing standard taals, and raga scales tuned in just intonation. You pick Sa, switch instruments on, choose a taal and tempo, and play a raga's aroha and avaroha. Warm goatskin and teak colours, with a taal circle that lights each matra and tanpura strings that glow as they are plucked. Similar to electronic tanpura and tabla apps.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Mukta:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#efe3cf,#17110c);--panel:light-dark(#f8efe1,#231a13);--ink:light-dark(#22160e,#f2e6d4);--mute:light-dark(#6d5a48,#b8a68f);--teak:light-dark(#6b3a1e,#c98a5a);--syahi:light-dark(#141210,#0a0908);--teal:light-dark(#0b6e66,#3cc7b8);--line:light-dark(#d9c7ab,#3a2d22)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Mukta,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{line-height:1.05;margin:0}
+button,select,input{font:inherit;color:inherit}
+button{min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--panel);padding:0 14px;cursor:pointer}
+button[aria-pressed=true]{background:var(--teal);border-color:var(--teal);color:light-dark(#fff,#08201d)}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--teal);outline-offset:2px}
+select{min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--panel);padding:0 10px;font-size:16px}
+input[type=range]{width:100%;accent-color:var(--teal);min-height:32px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{background:var(--teak);color:light-dark(#fbf1e2,#1b120c)}
+.top .in{max-width:1180px;margin:auto;padding:18px 16px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.top h1{font-size:40px;font-weight:800;flex:1}
+.top p{margin:0;font-size:15px;opacity:.9;flex-basis:100%}
+#power{font-size:18px;font-weight:600;padding:0 22px;background:light-dark(#fbf1e2,#1b120c);color:var(--teak);border:0}
+#power[aria-pressed=true]{background:var(--teal);color:#fff}
+</style>
+<header class="top"><div class="in">
+  <h1>Riyaz</h1>
+  <button id="power" aria-pressed="false">Start</button>
+  <p>Browser preview of the Riyaz practice app: tanpura, tabla and raga scales on one Sa. Use headphones to hear the two tanpuras left and right.</p>
+</div></header>
+
+<style>
+.stage{background:var(--syahi);color:#f2e6d4}
+.stage .in{max-width:1180px;margin:auto;padding:18px 16px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr) minmax(0,1fr);gap:14px;align-items:center}
+@media(max-width:720px){.stage .in{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}#ring{grid-column:1/-1;order:-1}}
+.tp{display:flex;flex-direction:column;align-items:center;gap:6px}
+.tp svg{width:100%;max-width:150px;height:auto}
+@media(max-width:720px){.tp svg{max-width:90px}}
+.tp .lbl{font-size:14px;color:#cdb89c;text-align:center}
+.str{stroke:#8f7a62;stroke-width:2;transition:stroke .25s,stroke-width .25s}
+.str.hit{stroke:#59e0cf;stroke-width:4;transition:none}
+#ring{display:flex;flex-direction:column;align-items:center;gap:4px}
+#ring svg{width:100%;max-width:340px;height:auto}
+.mt{fill:#3a2d22;transition:fill .2s}.mt.on{fill:#59e0cf;transition:none}
+.mtx{fill:#f2e6d4;font:600 13px Mukta,sans-serif;text-anchor:middle;dominant-baseline:central}
+.bol{fill:#cdb89c;font:13px Mukta,sans-serif;text-anchor:middle;dominant-baseline:central}
+#saBig{font-size:15px;color:#cdb89c}
+</style>
+<section class="stage" aria-label="Instruments">
+  <div class="in">
+    <div class="tp"><svg id="tp0" viewBox="0 0 120 260" aria-hidden="true"></svg><div class="lbl" id="tpl0">Tanpura 1</div></div>
+    <div id="ring"><svg id="taalSvg" viewBox="0 0 320 320" role="img" aria-label="Taal circle"></svg><div id="saBig"></div></div>
+    <div class="tp"><svg id="tp1" viewBox="0 0 120 260" aria-hidden="true"></svg><div class="lbl" id="tpl1">Tanpura 2</div></div>
+  </div>
+</section>
+
+<style>
+main{max-width:1180px;margin:auto;padding:16px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:14px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:10px}
+.card h2{font-size:24px;font-weight:800;display:flex;align-items:center;gap:10px}
+.card h2 span{flex:1}
+.row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.seg button{padding:0 11px}
+label{font-size:15px;color:var(--mute);display:flex;justify-content:space-between;gap:8px}
+label b{color:var(--ink);font-weight:600}
+.note{font-size:14px;color:var(--mute);margin:0}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chips button{min-width:48px;font-weight:600}
+.chips button.on{background:var(--teal);color:#fff;border-color:var(--teal);transition:none}
+.kv{display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 12px;font-size:15px}
+.kv dt{color:var(--mute)}.kv dd{margin:0}
+.wide{grid-column:1/-1}
+#bank{font-size:14px;margin:0;padding-left:18px;color:var(--mute)}
+</style>
+<main>
+  <section class="card" aria-labelledby="h-sa">
+    <h2 id="h-sa"><span>Sa</span></h2>
+    <div class="row">
+      <select id="saNote" aria-label="Sa note"></select>
+      <select id="saOct" aria-label="Octave"><option>2</option><option selected>3</option><option>4</option></select>
+      <span id="saHz" class="note"></span>
+    </div>
+    <label for="fine">Fine tune <b id="fineV">+11 cents</b></label>
+    <input id="fine" type="range" min="-50" max="50" step="1" value="11">
+    <label for="soft">Tanpura tone <b id="softV">Soft</b></label>
+    <input id="soft" type="range" min="0" max="1" step="0.1" value="0.6">
+    <p class="note" id="genNote">Placeholder tanpura plucks are generated in your browser. Load real recordings below.</p>
+  </section>
+
+  <section class="card" aria-labelledby="h-t0" id="card0"></section>
+  <section class="card" aria-labelledby="h-t1" id="card1"></section>
+
+  <section class="card" aria-labelledby="h-tabla">
+    <h2 id="h-tabla"><span>Tabla</span><button id="tablaOn" aria-pressed="false">Off</button></h2>
+    <div class="row"><select id="taal" aria-label="Taal"></select><span class="note" id="taalInfo"></span></div>
+    <label for="bpm">Tempo <b id="bpmV">80 bpm</b></label>
+    <input id="bpm" type="range" min="30" max="320" step="1" value="80">
+    <label for="tablaLvl">Level <b id="tablaLvlV">70%</b></label>
+    <input id="tablaLvl" type="range" min="0" max="1" step="0.01" value="0.7">
+    <label for="tablaTune">Dayan tuned to <b id="tablaTuneV"></b></label>
+    <div class="row seg" id="tablaTune"></div>
+  </section>
+
+  <section class="card wide" aria-labelledby="h-raga">
+    <h2 id="h-raga"><span>Raga</span></h2>
+    <div class="row">
+      <select id="raga" aria-label="Raga"></select>
+      <button id="playScale">Play aroha and avaroha</button>
+      <label style="align-items:center;gap:6px"><input type="checkbox" id="ragaTanpura" checked> Set Tanpura 1 from the raga</label>
+    </div>
+    <dl class="kv" id="ragaInfo"></dl>
+    <div><p class="note">Aroha (tap a note to hear it)</p><div class="chips" id="aroha"></div></div>
+    <div><p class="note">Avaroha</p><div class="chips" id="avaroha"></div></div>
+  </section>
+
+  <section class="card wide" aria-labelledby="h-bank">
+    <h2 id="h-bank"><span>Your tanpura recordings</span></h2>
+    <p class="note">Single-string plucks named <b>role_Hz.wav</b>, for example pa_165.wav, sa_220.wav, lowsa_110.wav (roles: pa, ma, ni, sa, lowsa, re, ga, dha). They replace the placeholders and are retuned to your Sa. They stay in this browser tab only.</p>
+    <div class="row"><input type="file" id="files" accept="audio/*,.wav,.flac,.mp3" multiple aria-label="Load recordings"><button id="clearBank">Use placeholders</button></div>
+    <ul id="bank"></ul>
+  </section>
+</main>
+
+<script id="core">
+/*CORE*/
+</script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const C = Core;
+const NOTES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+const store = (() => { try { return JSON.parse(localStorage.getItem('riyaz') || '{}'); } catch { return {}; } })();
+const save = () => { try { localStorage.setItem('riyaz', JSON.stringify(state)); } catch {} };
+
+const state = Object.assign({
+  note: 'A', oct: 3, fine: 11, soft: 0.6,
+  tp: [{ on: false, first: 'Pa', beats: 5, cycle: 3.5, level: 0.8, pan: -0.45, human: 0.5 },
+       { on: false, first: 'Ni', beats: 5, cycle: 3.5, level: 0.7, pan: 0.45, human: 0.5 }],
+  tabla: { on: false, taal: 0, bpm: 80, level: 0.7, tune: 'Sa' },
+  raga: 0, ragaTanpura: true,
+}, store);
+state.tp.forEach(t => (t.on = false)); state.tabla.on = false;
+
+// Sa in the chosen octave: octave 3 A = 220 Hz.
+const saCoarse = () => 440 * Math.pow(2, (NOTES.indexOf(state.note) - 9) / 12 + (state.oct - 4));
+const saHz = () => saCoarse() * C.centsToRatio(state.fine);
+
+// ---------- audio graph ----------
+let ctx = null, master, busT = [], busTabla, busSwar;
+function initAudio() {
+  ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'playback' });
+  const comp = ctx.createDynamicsCompressor();
+  comp.threshold.value = -10; comp.ratio.value = 3; comp.attack.value = 0.01; comp.release.value = 0.2;
+  master = ctx.createGain(); master.gain.value = 0.9; master.connect(comp); comp.connect(ctx.destination);
+  busT = [0, 1].map(i => { const g = ctx.createGain(); g.gain.value = state.tp[i].level; g.connect(master); return g; });
+  busTabla = ctx.createGain(); busTabla.gain.value = state.tabla.level; busTabla.connect(master);
+  busSwar = ctx.createGain(); busSwar.gain.value = 0.35; busSwar.connect(master);
+  startWorker(); renderTabla(); setInterval(tick, 25); requestAnimationFrame(draw);
+}
+
+// ---------- tanpura plucks: generated in a worker, or the user's recordings ----------
+const placeholders = new Map();   // key role -> {root, buffer}
+let pending = new Set(), worker = null, genSa = 0, genSoft = 0;
+function startWorker() {
+  const src = $('core').textContent + `
+    onmessage = e => { const { role, hz, sr, soft, seed } = e.data;
+      const x = Core.genPluck(hz, sr, 8, soft, seed); postMessage({ role, hz, soft, x }, [x.buffer]); };`;
+  worker = new Worker(URL.createObjectURL(new Blob([src], { type: 'text/javascript' })));
+  worker.onmessage = e => {
+    const { role, hz, soft, x } = e.data;
+    pending.delete(role);
+    const b = ctx.createBuffer(1, x.length, ctx.sampleRate); b.copyToChannel(x, 0);
+    if (soft === state.soft) placeholders.set(role, { root: hz, buffer: b });
+    genStatus();
+  };
+  regen();
+}
+function neededRoles() {   // first strings first: they open every cycle
+  const r = new Set(state.tp.map(t => C.FIRST_ROLE[t.first]));
+  r.add('sa'); r.add('lowsa');
+  return r;
+}
+function regen(force) {
+  if (!worker) return;
+  if (force || Math.abs(C.ratioToCents(saCoarse() / (genSa || 1))) > 1 || genSoft !== state.soft) {
+    genSa = saCoarse(); genSoft = state.soft; pending.clear();
+    if (force !== 'keep') placeholders.forEach((v, k) => v.stale = true);
+  }
+  let seed = 1;
+  for (const role of neededRoles()) {
+    const p = placeholders.get(role);
+    if ((p && !p.stale && Math.abs(C.ratioToCents(p.root / (genSa * C.ROLE_RATIO[role]))) < 1) || pending.has(role)) continue;
+    pending.add(role);
+    worker.postMessage({ role, hz: genSa * C.ROLE_RATIO[role], sr: ctx.sampleRate, soft: state.soft, seed: seed++ * 97 });
+  }
+  genStatus();
+}
+function genStatus() {
+  $('genNote').textContent = bank.size ? `Using your recordings (${[...bank.values()].flat().length} plucks), placeholders for missing strings.`
+    : pending.size ? `Preparing tanpura strings… (${pending.size} left)`
+    : 'Placeholder tanpura plucks, generated in your browser. Load real recordings below.';
+}
+const bank = new Map();           // role -> [{root, buffer, name}]
+function pickBuffer(role) {
+  const list = bank.get(role);
+  if (list && list.length) {
+    const target = saHz() * C.ROLE_RATIO[role];
+    return list.reduce((a, b) => Math.abs(Math.log(b.root / target)) < Math.abs(Math.log(a.root / target)) ? b : a);
+  }
+  if (placeholders.has(role)) return placeholders.get(role);
+  // Not generated yet: borrow the closest string that is ready, retuned by playback rate.
+  let best = null;
+  placeholders.forEach((v, r) => { if (!best || Math.abs(Math.log(C.ROLE_RATIO[r] / C.ROLE_RATIO[role])) <
+    Math.abs(Math.log(C.ROLE_RATIO[best[0]] / C.ROLE_RATIO[role]))) best = [r, v]; });
+  return best ? best[1] : null;
+}
+
+// ---------- tanpura scheduling ----------
+const tpRun = [0, 1].map(() => ({ next: 0, slot: 0, last: [null, null, null, null] }));
+const live = [];   // ringing sources, retuned when Sa changes
+const rnd = (() => { let s = 12345; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); })();
+function pluck(i, slot, when) {
+  const t = state.tp[i], [role, ratio] = C.strings(t.first)[slot];
+  const pb = pickBuffer(role);
+  const run = tpRun[i];
+  const prev = run.last[slot];
+  if (prev) { prev.g.gain.setTargetAtTime(0, when, 0.02); prev.src.stop(when + 0.25); }   // finger damps the string
+  if (!pb) return;
+  const src = ctx.createBufferSource(); src.buffer = pb.buffer;
+  src.playbackRate.value = saHz() * ratio / pb.root;
+  const g = ctx.createGain(); g.gain.value = 0.55 * (1 + t.human * 0.3 * (rnd() - 0.5));
+  const pan = ctx.createStereoPanner();
+  const spread = [-0.35, -0.12, 0.12, 0.35][slot];
+  pan.pan.value = Math.max(-1, Math.min(1, t.pan + spread * (1 - 0.6 * Math.abs(t.pan))));
+  src.connect(g); g.connect(pan); pan.connect(busT[i]);
+  src.start(when);
+  const v = { src, g, ratio, root: pb.root, end: when + pb.buffer.duration };
+  run.last[slot] = v; live.push(v);
+  src.onended = () => { const k = live.indexOf(v); if (k >= 0) live.splice(k, 1); };
+  visuals.push({ t: when, kind: 'str', tp: i, slot });
+}
+function retune() {
+  if (!ctx) return;
+  for (const v of live) v.src.playbackRate.setTargetAtTime(saHz() * v.ratio / v.root, ctx.currentTime, 0.03);
+  renderTablaSoon();
+}
+
+// ---------- tabla ----------
+let tablaBufs = {}, tablaRun = { idx: 0, cycleStart: 0, cycle: 0 }, tablaTimer = 0;
+function tablaRoot() { const s = saHz(); return state.tabla.tune === 'Pa' ? s * 1.5 : state.tabla.tune === 'Ma' ? s * 4 / 3 : s; }
+function renderTabla() {
+  const d = C.dayanHz(tablaRoot()), b = C.bayanHz(saHz());
+  for (const name of Object.keys(C.STROKES)) {
+    const x = C.renderStroke(name, C.STROKES[name].bayan ? b : d, ctx.sampleRate);
+    let pk = 0; for (const v of x) pk = Math.max(pk, Math.abs(v));
+    for (let i = 0; i < x.length; i++) x[i] *= 0.5 / pk;
+    const buf = ctx.createBuffer(1, x.length, ctx.sampleRate); buf.copyToChannel(x, 0);
+    tablaBufs[name] = buf;
+  }
+  $('tablaTuneV').textContent = `${state.tabla.tune} · dayan ${d.toFixed(1)} Hz`;
+}
+function renderTablaSoon() { clearTimeout(tablaTimer); tablaTimer = setTimeout(() => ctx && renderTabla(), 120); }
+function hitTabla(ev, when) {
+  for (const s of ev.strokes) {
+    const src = ctx.createBufferSource(); src.buffer = tablaBufs[s];
+    const g = ctx.createGain(); g.gain.value = ev.vel * (C.STROKES[s].bayan ? 0.9 : 0.75);
+    const p = ctx.createStereoPanner(); p.pan.value = C.STROKES[s].bayan ? -0.15 : 0.15;
+    src.connect(g); g.connect(p); p.connect(busTabla); src.start(when);
+  }
+}
+const taal = () => C.TAALS[state.tabla.taal];
+const spb = () => 60 / state.tabla.bpm;
+
+// ---------- scheduler (look-ahead on the audio clock: sample-accurate starts) ----------
+const AHEAD = 0.15;
+function tick() {
+  const now = ctx.currentTime, horizon = now + AHEAD;
+  state.tp.forEach((t, i) => {
+    const run = tpRun[i];
+    if (!t.on) return;
+    while (run.next < horizon) {
+      const jitter = t.human * 0.012 * (rnd() - 0.5);
+      pluck(i, run.slot, Math.max(now, run.next + jitter));
+      run.next += C.gapSeconds(run.slot, t.beats, t.cycle);
+      run.slot = (run.slot + 1) % 4;
+    }
+  });
+  if (state.tabla.on) {
+    const T = taal();
+    while (true) {
+      const ev = T.events[tablaRun.idx];
+      const when = tablaRun.cycleStart + ev.pos * spb();
+      if (when >= horizon) break;
+      if (when >= now - 0.01) hitTabla(ev, Math.max(now, when));
+      if (ev.pos === ev.matra) visuals.push({ t: when, kind: 'matra', m: ev.matra });
+      tablaRun.idx++;
+      if (tablaRun.idx >= T.events.length) { tablaRun.idx = 0; tablaRun.cycleStart += T.beats * spb(); }
+    }
+  }
+}
+
+// ---------- swar (scale playback) ----------
+let wave = null;
+function swar(hz, when, dur) {
+  if (!wave) {
+    const n = 24, re = new Float32Array(n), im = new Float32Array(n);
+    for (let k = 1; k < n; k++) im[k] = Math.pow(k, -1.25) * (k % 2 ? 1 : 0.7);   // reedy, harmonium-like
+    wave = ctx.createPeriodicWave(re, im);
+  }
+  const o = ctx.createOscillator(); o.setPeriodicWave(wave); o.frequency.value = hz;
+  const g = ctx.createGain(); g.gain.setValueAtTime(0, when);
+  g.gain.linearRampToValueAtTime(0.5, when + 0.04); g.gain.setTargetAtTime(0, when + dur - 0.06, 0.04);
+  const f = ctx.createBiquadFilter(); f.frequency.value = 2400;
+  o.connect(f); f.connect(g); g.connect(busSwar); o.start(when); o.stop(when + dur + 0.3);
+}
+function playScale() {
+  if (!ensureStarted()) return;
+  const r = C.RAGAS[state.raga], notes = [...r.arohaNotes, ...r.avarohaNotes.slice(1)];
+  let t = ctx.currentTime + 0.1;
+  notes.forEach((n, k) => {
+    swar(C.noteHz(n, saHz(), r), t, 0.55);
+    visuals.push({ t, kind: 'chip', id: k < r.arohaNotes.length ? `a${k}` : `v${k - r.arohaNotes.length + 1}` });
+    t += 0.6;
+  });
+}
+
+// ---------- visuals ----------
+const visuals = [];
+function draw() {
+  const now = ctx ? ctx.currentTime : 0;
+  while (visuals.length && visuals[0].t <= now) {
+    const v = visuals.shift();
+    if (v.kind === 'str') flash(document.querySelector(`#tp${v.tp} .s${v.slot}`), 'hit', 180);
+    else if (v.kind === 'matra') { document.querySelectorAll('.mt').forEach(e => e.classList.toggle('on', +e.dataset.m === v.m)); }
+    else if (v.kind === 'chip') flash($(v.id), 'on', 520);
+  }
+  visuals.sort((a, b) => a.t - b.t);
+  requestAnimationFrame(draw);
+}
+function flash(el, cls, ms) { if (!el) return; el.classList.add(cls); setTimeout(() => el.classList.remove(cls), ms); }
+
+function drawTanpuras() {
+  [0, 1].forEach(i => {
+    const t = state.tp[i], ss = C.strings(t.first);
+    const names = [t.first, 'Sa', 'Sa', 'Sa'];
+    $(`tp${i}`).innerHTML = `
+      <ellipse cx="60" cy="214" rx="46" ry="40" fill="#7a4524"/><ellipse cx="60" cy="214" rx="34" ry="28" fill="#5c321a"/>
+      <rect x="49" y="8" width="22" height="190" rx="5" fill="#6b3a1e"/><rect x="44" y="232" width="32" height="6" fill="#e8d9bf"/>
+      ${ss.map((s, k) => `<line class="str s${k}" x1="${53 + k * 4.7}" y1="14" x2="${50 + k * 6.7}" y2="235"/>`).join('')}`;
+    const hz = ss.map(s => (saHz() * s[1]).toFixed(1));
+    $(`tpl${i}`).textContent = `Tanpura ${i + 1}: ${names[0]} ${hz[0]} · Sa ${hz[1]} · sa ${hz[3]} Hz`;
+  });
+}
+function drawTaal() {
+  const T = taal(), n = T.beats, R = 128, cx = 160, cy = 160;
+  const marks = Object.fromEntries(T.vibhag.map(([m, c]) => [m, c]));
+  $('taalSvg').innerHTML = `<circle cx="${cx}" cy="${cy}" r="${R}" fill="none" stroke="#3a2d22" stroke-width="2"/>` +
+    T.matras.map((b, m) => {
+      const a = -Math.PI / 2 + m / n * 2 * Math.PI, x = cx + R * Math.cos(a), y = cy + R * Math.sin(a);
+      const bx = cx + (R - 38) * Math.cos(a), by = cy + (R - 38) * Math.sin(a);
+      const mk = marks[m];
+      return `<circle class="mt" data-m="${m}" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${mk ? 17 : 12}"/>` +
+        `<text class="mtx" x="${x.toFixed(1)}" y="${y.toFixed(1)}">${mk || m + 1}</text>` +
+        `<text class="bol" x="${bx.toFixed(1)}" y="${by.toFixed(1)}">${b}</text>`;
+    }).join('') +
+    `<text class="mtx" x="${cx}" y="${cy - 10}" style="font-size:22px">${T.name}</text>` +
+    `<text class="bol" x="${cx}" y="${cy + 16}">${n} matras · ${state.tabla.bpm} bpm</text>`;
+}
+
+// ---------- UI ----------
+function seg(el, items, value, onPick) {
+  el.innerHTML = items.map(v => `<button aria-pressed="${v === value}" data-v="${v}">${v}</button>`).join('');
+  el.onclick = e => { const b = e.target.closest('button'); if (!b) return; onPick(b.dataset.v);
+    el.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b)); };
+}
+function tanpuraCard(i) {
+  const t = state.tp[i];
+  $(`card${i}`).innerHTML = `
+    <h2 id="h-t${i}"><span>Tanpura ${i + 1}</span><button id="on${i}" aria-pressed="${t.on}">${t.on ? 'On' : 'Off'}</button></h2>
+    <p class="note">First string</p><div class="row seg" id="first${i}"></div>
+    <p class="note">Pattern</p><div class="row seg" id="beats${i}"></div>
+    <label for="cyc${i}">Cycle <b id="cycV${i}"></b></label><input id="cyc${i}" type="range" min="1.5" max="10" step="0.1" value="${t.cycle}">
+    <label for="lvl${i}">Level <b id="lvlV${i}"></b></label><input id="lvl${i}" type="range" min="0" max="1" step="0.01" value="${t.level}">
+    <label for="pan${i}">Pan <b id="panV${i}"></b></label><input id="pan${i}" type="range" min="-1" max="1" step="0.05" value="${t.pan}">
+    <label for="hum${i}">Humanize <b id="humV${i}"></b></label><input id="hum${i}" type="range" min="0" max="1" step="0.05" value="${t.human}">`;
+  const lab = () => {
+    $(`cycV${i}`).textContent = `${t.cycle.toFixed(1)} s`;
+    $(`lvlV${i}`).textContent = `${Math.round(t.level * 100)}%`;
+    $(`panV${i}`).textContent = Math.abs(t.pan) < 0.05 ? 'centre' : `${t.pan < 0 ? 'L' : 'R'} ${Math.round(Math.abs(t.pan) * 100)}`;
+    $(`humV${i}`).textContent = `${Math.round(t.human * 100)}%`;
+  };
+  lab();
+  seg($(`first${i}`), Object.keys(C.FIRST), t.first, v => { t.first = v; drawTanpuras(); ctx && regen(); save(); });
+  seg($(`beats${i}`), ['5', '6'], String(t.beats), v => { t.beats = +v; save(); });
+  $(`on${i}`).onclick = () => {
+    if (!ensureStarted()) return;
+    t.on = !t.on; const b = $(`on${i}`); b.setAttribute('aria-pressed', t.on); b.textContent = t.on ? 'On' : 'Off';
+    // Tanpura 2 starts half a cycle after Tanpura 1 if that one is playing, so they don't pluck together.
+    const other = tpRun[1 - i];
+    tpRun[i].slot = 0;
+    tpRun[i].next = ctx.currentTime + 0.05 + (state.tp[1 - i].on ? Math.max(0, (other.next - ctx.currentTime) % (t.cycle / 2)) : 0);
+  };
+  const bind = (id, key, f = v => v) => $(id).oninput = e => {
+    t[key] = f(+e.target.value); lab(); save();
+    if (key === 'level' && ctx) busT[i].gain.setTargetAtTime(t.level, ctx.currentTime, 0.05);
+  };
+  bind(`cyc${i}`, 'cycle'); bind(`lvl${i}`, 'level'); bind(`pan${i}`, 'pan'); bind(`hum${i}`, 'human');
+}
+
+function ensureStarted() {
+  if (!ctx) { $('power').click(); }
+  return !!ctx;
+}
+$('power').onclick = async () => {
+  if (!ctx) { initAudio(); }
+  if (ctx.state === 'suspended') await ctx.resume();
+  const on = $('power').getAttribute('aria-pressed') !== 'true';
+  if (!on) await ctx.suspend(); else if (ctx.state !== 'running') await ctx.resume();
+  $('power').setAttribute('aria-pressed', on); $('power').textContent = on ? 'Pause' : 'Resume';
+};
+
+$('saNote').innerHTML = NOTES.map(n => `<option ${n === state.note ? 'selected' : ''}>${n}</option>`).join('');
+$('saOct').value = state.oct;
+const saLabel = () => {
+  $('saHz').textContent = `${saHz().toFixed(2)} Hz`;
+  $('fineV').textContent = `${state.fine >= 0 ? '+' : ''}${state.fine} cents`;
+  $('saBig').textContent = `Sa = ${state.note}${state.oct} ${state.fine ? (state.fine > 0 ? '+' : '') + state.fine + 'c' : ''} · ${saHz().toFixed(2)} Hz`;
+  $('softV').textContent = state.soft < 0.3 ? 'Bright' : state.soft < 0.7 ? 'Soft' : 'Mellow';
+};
+$('saNote').onchange = e => { state.note = e.target.value; saLabel(); drawTanpuras(); retune(); ctx && regen(); renderRaga(); save(); };
+$('saOct').onchange = e => { state.oct = +e.target.value; saLabel(); drawTanpuras(); retune(); ctx && regen(); renderRaga(); save(); };
+$('fine').value = state.fine;
+$('fine').oninput = e => { state.fine = +e.target.value; saLabel(); drawTanpuras(); retune(); save(); };
+$('soft').value = state.soft;
+$('soft').onchange = e => { state.soft = +e.target.value; saLabel(); ctx && regen(true); save(); };
+$('soft').oninput = e => { state.soft = +e.target.value; saLabel(); };
+
+// tabla controls
+$('taal').innerHTML = C.TAALS.map((t, i) => `<option value="${i}" ${i === state.tabla.taal ? 'selected' : ''}>${t.name} (${t.beats})</option>`).join('');
+const taalInfo = () => { $('taalInfo').textContent = taal().theka; };
+$('taal').onchange = e => { state.tabla.taal = +e.target.value; tablaRun.idx = 0; if (ctx) tablaRun.cycleStart = ctx.currentTime + 0.05; drawTaal(); taalInfo(); save(); };
+$('bpm').value = state.tabla.bpm;
+$('bpm').oninput = e => {
+  const old = spb(); state.tabla.bpm = +e.target.value; $('bpmV').textContent = `${state.tabla.bpm} bpm`;
+  if (ctx && state.tabla.on) {   // keep the current position in the cycle while the tempo changes
+    const pos = (ctx.currentTime - tablaRun.cycleStart) / old;
+    tablaRun.cycleStart = ctx.currentTime - pos * spb();
+  }
+  drawTaal(); save();
+};
+$('tablaLvl').value = state.tabla.level;
+$('tablaLvl').oninput = e => { state.tabla.level = +e.target.value; $('tablaLvlV').textContent = `${Math.round(state.tabla.level * 100)}%`;
+  ctx && busTabla.gain.setTargetAtTime(state.tabla.level, ctx.currentTime, 0.05); save(); };
+seg($('tablaTune'), ['Sa', 'Pa', 'Ma'], state.tabla.tune, v => { state.tabla.tune = v; ctx ? renderTabla() : 0; save(); });
+$('tablaOn').onclick = () => {
+  if (!ensureStarted()) return;
+  state.tabla.on = !state.tabla.on; const b = $('tablaOn');
+  b.setAttribute('aria-pressed', state.tabla.on); b.textContent = state.tabla.on ? 'On' : 'Off';
+  tablaRun.idx = 0; tablaRun.cycleStart = ctx.currentTime + 0.08;
+  if (!state.tabla.on) document.querySelectorAll('.mt').forEach(e => e.classList.remove('on'));
+};
+
+// raga controls
+$('raga').innerHTML = C.RAGAS.map((r, i) => `<option value="${i}" ${i === state.raga ? 'selected' : ''}>${r.name}</option>`).join('');
+function renderRaga() {
+  const r = C.RAGAS[state.raga];
+  const name = n => { const { sw, oct } = C.parseNote(n); return (oct < 0 ? '.' : '') + ({ S: 'Sa', r: 're', R: 'Re', g: 'ga', G: 'Ga', m: 'ma', M: 'Ma′', P: 'Pa', d: 'dha', D: 'Dha', n: 'ni', N: 'Ni' })[sw] + (oct > 0 ? '′' : ''); };
+  const chip = (n, id) => `<button id="${id}" data-n="${n}" title="${(C.noteHz(n, saHz(), r)).toFixed(1)} Hz">${name(n)}</button>`;
+  $('aroha').innerHTML = r.arohaNotes.map((n, k) => chip(n, `a${k}`)).join('');
+  $('avaroha').innerHTML = r.avarohaNotes.map((n, k) => chip(n, `v${k}`)).join('');
+  const sw = C.ragaSwaras(r);
+  $('ragaInfo').innerHTML = [
+    ['Thaat', r.thaat], ['Time', r.time], ['Vadi · samvadi', `${C.SWARA_NAME[r.vadi]} · ${C.SWARA_NAME[r.samvadi]}`],
+    ['Swaras', sw.map(s => C.SWARA_NAME[s]).join(', ')], ['Tanpura', `first string ${r.first}`],
+    ...(r.note ? [['Intonation', r.note]] : []),
+  ].map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('');
+}
+$('raga').onchange = e => {
+  state.raga = +e.target.value; renderRaga(); save();
+  if (state.ragaTanpura) { state.tp[0].first = C.RAGAS[state.raga].first; tanpuraCardsRefresh(); drawTanpuras(); ctx && regen(); }
+};
+$('ragaTanpura').checked = state.ragaTanpura;
+$('ragaTanpura').onchange = e => { state.ragaTanpura = e.target.checked; save(); };
+$('playScale').onclick = playScale;
+const tapNote = e => { const b = e.target.closest('button'); if (!b || !ensureStarted()) return;
+  swar(C.noteHz(b.dataset.n, saHz(), C.RAGAS[state.raga]), ctx.currentTime + 0.02, 1.0); flash(b, 'on', 900); };
+$('aroha').onclick = tapNote; $('avaroha').onclick = tapNote;
+
+// user recordings
+$('files').onchange = async e => {
+  if (!ensureStarted()) return;
+  const bad = [];
+  for (const f of e.target.files) {
+    const m = f.name.match(/^(pa|ma|ni|sa|lowsa|re|ga|dha)_(\d+(?:\.\d+)?)/i);
+    if (!m) { bad.push(f.name); continue; }
+    try {
+      const buffer = await ctx.decodeAudioData(await f.arrayBuffer());
+      const role = m[1].toLowerCase();
+      if (!bank.has(role)) bank.set(role, []);
+      bank.get(role).push({ root: +m[2], buffer, name: f.name });
+    } catch { bad.push(f.name); }
+  }
+  $('bank').innerHTML = [...bank.entries()].flatMap(([role, l]) => l.map(x =>
+    `<li>${role}: ${x.name.replace(/[&<>"']/g, '')} · ${x.root} Hz · ${x.buffer.duration.toFixed(1)} s</li>`)).join('') +
+    bad.map(n => `<li>Skipped ${n.replace(/[&<>"']/g, '')}: name it like pa_165.wav</li>`).join('');
+  genStatus();
+};
+$('clearBank').onclick = () => { bank.clear(); $('bank').innerHTML = ''; $('files').value = ''; genStatus(); };
+
+function tanpuraCardsRefresh() { tanpuraCard(0); tanpuraCard(1); }
+window.riyazProbe = () => ctx && { ctx, master };   // for automated checks
+tanpuraCardsRefresh(); saLabel(); drawTanpuras(); drawTaal(); taalInfo(); renderRaga();
+$('bpmV').textContent = `${state.tabla.bpm} bpm`; $('tablaLvlV').textContent = `${Math.round(state.tabla.level * 100)}%`;
+$('tablaTuneV').textContent = state.tabla.tune;
+}
+</script>
+</body>
+</html>
