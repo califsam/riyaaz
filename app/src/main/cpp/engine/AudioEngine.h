@@ -1,0 +1,48 @@
+#pragma once
+#include <cstring>  // Oboe's FullDuplexStream.h uses memset without including it
+#include <oboe/Oboe.h>
+#include <memory>
+#include <mutex>
+#include "../core/Mixer.h"
+#include "../core/SineSource.h"
+
+namespace riyaz {
+
+// Owns the Oboe output stream (AAudio underneath on Android 8.1+).
+// The Oboe callback just asks the Mixer for the next block of audio.
+class AudioEngine : public oboe::AudioStreamDataCallback,
+                    public oboe::AudioStreamErrorCallback {
+public:
+    AudioEngine();
+    ~AudioEngine() override;
+
+    bool start();
+    void stop();
+    bool isPlaying() const { return playing_; }
+
+    Mixer& mixer() { return mixer_; }
+    SineSource& testTone() { return testTone_; }
+
+    int32_t sampleRate() const;
+    int32_t framesPerBurst() const;
+    int32_t bufferSizeFrames() const;
+    bool isAAudio() const;
+    int32_t xRunCount() const;
+
+    oboe::DataCallbackResult onAudioReady(oboe::AudioStream* stream,
+                                          void* audioData, int32_t numFrames) override;
+    // Headphones plugged/unplugged, Bluetooth switch, etc: reopen on the new device.
+    void onErrorAfterClose(oboe::AudioStream* stream, oboe::Result error) override;
+
+private:
+    bool openStream();
+    void closeStream();
+
+    mutable std::mutex lock_;
+    std::shared_ptr<oboe::AudioStream> stream_;
+    Mixer mixer_;
+    SineSource testTone_;
+    bool playing_ = false;
+};
+
+} // namespace riyaz
