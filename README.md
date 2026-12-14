@@ -9,7 +9,7 @@ An Android practice companion for Indian classical music. It has a C++ audio eng
 | 1 | Audio engine: Oboe stream, mixer, click-free parameters, JNI bridge, test bench UI | **Done** |
 | 2 | Sample-based tanpura: recorded single-string plucks, sample-accurate scheduler, retuning by playback rate | **Engine done, needs real recordings** |
 | 2b | Two tanpuras (own first string, level, pan, pattern, cycle), 5/6-beat patterns, Re/Ga/Dha first strings | **Done** |
-| Web | Browser preview: tanpuras, tabla + 6 taals, 19 ragas, user recordings | **Done** |
+| Web | Browser preview: tanpuras, tabla + 6 taals, 20 ragas, user recordings | **Done** |
 | 3 | Synthesized tabla + loop sequencer (theka), raga scale engine (shruti offsets) | Next |
 | 4 | Three tabs (Studio / Ragas / Settings) and a persistent playback bar wired to C++ | |
 
@@ -19,7 +19,7 @@ An Android practice companion for Indian classical music. It has a C++ audio eng
 
 - two tanpuras with every control the app has
 - a tabla with six taals and a taal circle
-- 19 ragas in just intonation, with aroha and avaroha playback
+- 20 ragas in just intonation, with aroha and avaroha playback
 - a button to load your own single-string recordings (`role_Hz.wav`)
 
 ```
