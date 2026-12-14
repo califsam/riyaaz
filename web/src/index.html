@@ -96,6 +96,15 @@ label b{color:var(--ink);font-weight:600}
     <p class="note" id="genNote">Placeholder tanpura plucks are generated in your browser. Load real recordings below.</p>
   </section>
 
+  <section class="card" aria-labelledby="h-drone">
+    <h2 id="h-drone"><span>Drone recording</span><button id="droneOn" aria-pressed="false" disabled>Off</button></h2>
+    <p class="note">Loop a tanpura recording of your own, for personal practice. Name it with the Sa it was recorded at, like drone_221.40.wav, so it can follow your Sa. It is kept in this browser only.</p>
+    <div class="row"><input type="file" id="droneFile" accept="audio/*,.wav,.flac,.mp3,.m4a" aria-label="Load drone recording"><button id="droneForget">Forget</button></div>
+    <p class="note" id="droneInfo">No recording loaded.</p>
+    <label for="droneLvl">Level <b id="droneLvlV">80%</b></label>
+    <input id="droneLvl" type="range" min="0" max="1" step="0.01" value="0.8">
+  </section>
+
   <section class="card" aria-labelledby="h-t0" id="card0"></section>
   <section class="card" aria-labelledby="h-t1" id="card1"></section>
 
@@ -261,6 +270,8 @@ function pluck(i, slot, when) {
 function retune() {
   if (!ctx) return;
   for (const v of live) v.src.playbackRate.setTargetAtTime(saHz() * v.ratio / v.root, ctx.currentTime, 0.03);
+  if (drone.src) drone.src.playbackRate.setTargetAtTime(droneRate(), ctx.currentTime, 0.05);
+  if (drone.bytes) droneShow();
   renderTablaSoon();
 }
 
@@ -441,7 +452,7 @@ function ensureStarted() {
   return !!ctx;
 }
 $('power').onclick = async () => {
-  if (!ctx) { initAudio(); }
+  if (!ctx) { initAudio(); droneDecode(); }
   if (ctx.state === 'suspended') await ctx.resume();
   const on = $('power').getAttribute('aria-pressed') !== 'true';
   if (!on) await ctx.suspend(); else if (ctx.state !== 'running') await ctx.resume();
@@ -554,6 +565,67 @@ $('tfiles').onchange = async e => {
 };
 $('clearTabla').onclick = () => { tablaBank.clear(); $('tbank').innerHTML = ''; $('tfiles').value = ''; };
 $('clearBank').onclick = () => { bank.clear(); $('bank').innerHTML = ''; $('files').value = ''; genStatus(); };
+
+// ---------- drone recording loop (personal recording, kept in this browser via IndexedDB) ----------
+const drone = { bytes: null, name: '', root: 0, buffer: null, src: null, gain: null, on: false };
+const idb = (mode, fn) => new Promise((res, rej) => {
+  try {
+    const r = indexedDB.open('riyaz', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('files');
+    r.onsuccess = () => { const tx = r.result.transaction('files', mode); const q = fn(tx.objectStore('files'));
+      tx.oncomplete = () => res(q && q.result); tx.onerror = () => rej(tx.error); };
+    r.onerror = () => rej(r.error);
+  } catch (e) { rej(e); }
+});
+function droneRate() { return drone.root ? saHz() / drone.root : 1; }
+function droneShow() {
+  $('droneInfo').textContent = drone.bytes
+    ? `${drone.name.replace(/[&<>"']/g, '')}${drone.buffer ? ` · ${drone.buffer.duration.toFixed(2)} s loop` : ''}` +
+      (drone.root ? ` · recorded at ${drone.root} Hz, playing ${(1200 * Math.log2(droneRate())).toFixed(0)} cents from it` : ' · no pitch in the name, played as recorded')
+    : 'No recording loaded.';
+  $('droneOn').disabled = !drone.bytes;
+}
+async function droneDecode() {
+  if (!ctx || !drone.bytes || drone.buffer) return;
+  drone.buffer = await ctx.decodeAudioData(drone.bytes.slice(0));
+  droneShow();
+}
+function droneStart() {
+  drone.gain = drone.gain || (() => { const g = ctx.createGain(); g.connect(master); return g; })();
+  drone.gain.gain.cancelScheduledValues(ctx.currentTime);
+  drone.gain.gain.setValueAtTime(0, ctx.currentTime);
+  drone.gain.gain.linearRampToValueAtTime(+$('droneLvl').value, ctx.currentTime + 0.6);   // fade in
+  const s = ctx.createBufferSource(); s.buffer = drone.buffer; s.loop = true;
+  s.playbackRate.value = droneRate(); s.connect(drone.gain); s.start(); drone.src = s;
+}
+function droneStop() {
+  if (!drone.src) return;
+  const s = drone.src; drone.src = null;
+  drone.gain.gain.setTargetAtTime(0, ctx.currentTime, 0.15); s.stop(ctx.currentTime + 1);
+}
+$('droneFile').onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  if (drone.on) { droneStop(); drone.on = false; $('droneOn').setAttribute('aria-pressed', false); $('droneOn').textContent = 'Off'; }
+  const m = f.name.match(/(\d{2,4}(?:\.\d+)?)/);
+  Object.assign(drone, { bytes: await f.arrayBuffer(), name: f.name, root: m ? +m[1] : 0, buffer: null });
+  try { await idb('readwrite', st => st.put({ bytes: drone.bytes, name: drone.name, root: drone.root }, 'drone')); } catch {}
+  droneShow(); if (ctx) await droneDecode();
+};
+$('droneForget').onclick = async () => {
+  droneStop(); Object.assign(drone, { bytes: null, name: '', root: 0, buffer: null, on: false });
+  $('droneOn').setAttribute('aria-pressed', false); $('droneOn').textContent = 'Off'; $('droneFile').value = '';
+  try { await idb('readwrite', st => st.delete('drone')); } catch {}
+  droneShow();
+};
+$('droneOn').onclick = async () => {
+  if (!ensureStarted()) return;
+  await droneDecode(); if (!drone.buffer) return;
+  drone.on = !drone.on; $('droneOn').setAttribute('aria-pressed', drone.on); $('droneOn').textContent = drone.on ? 'On' : 'Off';
+  drone.on ? droneStart() : droneStop();
+};
+$('droneLvl').oninput = e => { $('droneLvlV').textContent = `${Math.round(e.target.value * 100)}%`;
+  if (drone.src) drone.gain.gain.setTargetAtTime(+e.target.value, ctx.currentTime, 0.05); };
+idb('readonly', st => st.get('drone')).then(v => { if (v) { Object.assign(drone, v, { buffer: null }); droneShow(); } }).catch(() => {});
 
 function tanpuraCardsRefresh() { tanpuraCard(0); tanpuraCard(1); }
 window.riyazProbe = () => ctx && { ctx, master };   // for automated checks
