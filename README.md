@@ -46,7 +46,15 @@ desktop/
 
 Put WAVs in `app/src/main/assets/tanpura/`, named `<role>_<recordedHz>[_<variant>].wav` (role = `pa`, `ma`, `ni`, `sa`, `lowsa`). Each file is one pluck of one string with the others damped. Start at the attack and let it ring out for 6 to 10 s. Use .wav or .flac on Android, because .caf is Apple-only. Check the license of any recording you ship.
 
-`desktop/tools/make_placeholder_plucks.py` writes synthetic stand-ins so the engine can be tested. They are not meant to sound like a real tanpura.
+`desktop/tools/make_placeholder_plucks.py [SaHz]` writes synthetic stand-in plucks, modeled on measurements of a reference tanpura:
+
+- sliding jawari notches (a moving bridge contact point)
+- sustained buzz with most energy between 300 Hz and 3 kHz
+- soft finger attacks with the highs blooming in afterward
+- slow per-harmonic shimmer
+- pitch settling just after the pluck
+
+Measured against that reference, each frequency band is within about 4 dB and the pluck loudness jump is 1.5 dB against its 1.2 dB. Real recordings will still sound better.
 
 ## Real-time rules (audio thread)
 

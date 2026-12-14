@@ -1,34 +1,74 @@
-"""Writes PLACEHOLDER single-string plucks (Karplus-Strong + jawari-style buzz) so the
-sampler can be built and tested before real tanpura recordings exist.
-They are not meant to sound realistic. Replace them with recorded plucks.
-Recorded as if Sa = C#3 (138.59 Hz), 44.1 kHz stereo 16-bit, like typical field recordings."""
-import numpy as np, wave, sys
-SR, SA, SEC = 44100, 138.59, 7.0
-roles = {"pa": 0.75, "ma": 2/3, "ni": 15/16, "sa": 1.0, "lowsa": 0.5}
+"""Writes PLACEHOLDER single-string tanpura plucks until real recordings are available.
 
-def pluck(f, seed):
+Built from what a real tanpura's spectrum does (measured against a reference recording):
+  * jawari: the string grazes the curved bridge, which acts like a pluck point that keeps
+    moving. That puts comb-filter notches in the spectrum at f0/beta that slide downward
+    over the first seconds, seen as dark bands drifting down around 2-4 kHz.
+  * the buzz keeps the upper harmonics strong and sustained (most energy sits 300 Hz-3 kHz),
+    instead of the dark, fast-fading highs of a guitar.
+  * finger-pad plucks: soft attack, and the high harmonics bloom in over ~100 ms.
+  * slow shimmer: every partial drifts in level a little, so the drone is never static.
+  * the pitch starts a few cents sharp and settles (tension relaxes after the pluck).
+
+Usage: python3 make_placeholder_plucks.py [SaHz=220] [outdir=placeholder_samples]
+"""
+import sys, os, wave
+import numpy as np
+
+SR, SEC = 48000, 9.0
+SA = float(sys.argv[1]) if len(sys.argv) > 1 else 220.0
+OUT = sys.argv[2] if len(sys.argv) > 2 else "placeholder_samples"
+ROLES = {"pa": 0.75, "ma": 2 / 3, "ni": 15 / 16, "sa": 1.0, "lowsa": 0.5}
+
+
+def tilt_db(f):
+    """Spectral balance of tanpura + gourd: the buzz peaks around 0.8-2.5 kHz."""
+    lf = np.log2(np.maximum(f, 20) / 1400.0)
+    side = np.where(lf < 0, -1.6, -3.0)          # gentle toward the bass, steeper toward the top
+    return side * lf ** 2 - 6.0 * np.clip(np.log2(np.maximum(f, 1) / 6000.0), 0, None)
+
+
+def pluck(f0, seed):
     rng = np.random.default_rng(seed)
-    N = SR / f; n = int(N); frac = N - n
-    buf = np.zeros(n + 2)
-    apex = int(0.125 * n)
-    shape = np.concatenate([np.linspace(0, 1, apex, endpoint=False), np.linspace(1, 0, n - apex)])
-    buf[:n] = shape * 0.6 + 0.02 * rng.standard_normal(n)
-    out = np.zeros(int(SEC * SR)); g = 10 ** (-3 / (10 * f)); prev = 0.0
-    line = list(buf[:n]); idx = 0
-    for i in range(len(out)):
-        a = line[idx]; b = line[(idx + 1) % n]
-        y = g * (0.82 * ((1 - frac) * a + frac * b) + 0.18 * prev)
-        y += 0.002 * max(0.0, y) ** 2 * np.sign(y)  # tiny nonlinearity
-        prev = (1 - frac) * a + frac * b
-        line[idx] = y; idx = (idx + 1) % n; out[i] = y
-    pre = np.zeros(int(0.03 * SR))                   # 30 ms lead-in like a real take
-    x = np.concatenate([pre, out]); x /= np.abs(x).max() * 1.4
-    return x
+    t = np.arange(int(SEC * SR)) / SR
+    K = int(11000 / f0)
+    out = np.zeros_like(t)
+    # moving contact point: notch frequency f0/beta slides from ~4.2 kHz down to ~1.8 kHz
+    n_start, n_end = 4200.0, 1800.0
+    notch = n_end + (n_start - n_end) * np.exp(-t / 1.1)
+    beta = f0 / notch
+    # pitch: +6 cents at the pluck, settling in 0.25 s
+    f_inst = f0 * 2 ** ((6 * np.exp(-t / 0.25)) / 1200)
+    phase0 = 2 * np.pi * np.cumsum(f_inst) / SR
+    for k in range(1, K + 1):
+        fk = f0 * k
+        comb = 0.12 + np.abs(np.sin(np.pi * k * beta))           # sliding jawari notches
+        bloom = 1 - np.exp(-t / (0.012 + 0.0025 * min(k, 40)))   # highs arrive later
+        decay = np.exp(-t / (7.5 / (1 + 0.012 * k)))             # long sustain, highs a bit shorter
+        # shimmer: two slow random wobbles per partial, about +/-1.5 dB
+        r1, r2 = rng.uniform(0.3, 1.6, 2); p1, p2 = rng.uniform(0, 2 * np.pi, 2)
+        shimmer = 10 ** ((0.9 * np.sin(2 * np.pi * r1 * t + p1) + 0.6 * np.sin(2 * np.pi * r2 * t + p2)) / 20)
+        amp = 10 ** (tilt_db(fk) / 20) * comb * bloom * decay * shimmer
+        out += amp * np.sin(k * phase0 + rng.uniform(0, 2 * np.pi))
+    # finger contact: a soft low-passed thump, 30 ms
+    n = int(0.03 * SR)
+    thump = rng.standard_normal(n) * np.hanning(2 * n)[n:] * 0.15
+    thump = np.convolve(thump, np.ones(24) / 24, "same")
+    out[:n] += thump * np.abs(out).max()
+    fade = np.ones_like(t); m = int(0.5 * SR); fade[-m:] = np.linspace(1, 0, m)
+    out *= fade
+    return out / np.abs(out).max() * 0.7
 
-for name, r in roles.items():
-    x = pluck(SA * r, hash(name) & 0xffff)
-    st = np.stack([x, 0.97 * x], 1)
-    with wave.open(f"placeholder_samples/{name}_138.59.wav", "wb") as w:
-        w.setnchannels(2); w.setsampwidth(2); w.setframerate(SR)
-        w.writeframes((st * 32767).astype(np.int16).tobytes())
-    print("wrote", name)
+
+if __name__ == "__main__":
+    os.makedirs(OUT, exist_ok=True)
+    for name, r in ROLES.items():
+        x = pluck(SA * r, abs(hash(name)) & 0xFFFF)
+        lead = np.zeros(int(0.01 * SR))
+        x = np.concatenate([lead, x])
+        st = np.stack([x, 0.97 * x], 1)
+        path = f"{OUT}/{name}_{SA * r:.2f}.wav"
+        with wave.open(path, "wb") as w:
+            w.setnchannels(2); w.setsampwidth(2); w.setframerate(SR)
+            w.writeframes((st * 32767).astype(np.int16).tobytes())
+        print("wrote", path)

@@ -25,13 +25,13 @@ def pitch(x, a, b, expect, h=1):
 cents = lambda f, e: 1200 * np.log2(f / e)
 for name, win in [("pitch_cycle4.wav", 0.75), ("pitch_cycle2_5.wav", 0.45)]:
     x = load(name)
-    f = pitch(x, 0.02, win, 165.0)
+    f = pitch(x, 0.15, win, 165.0)   # after the pluck's natural +6 c settle
     checks.append((f"Pa at A3, {name[6:-4]}", f"{f:.2f} Hz (expect 165.00, err {cents(f,165):+.2f} c)", abs(cents(f, 165)) < 3))
-x = load("tanpura_A3.wav")
-# During the long rest after low Sa (cycle 4 s: 2.4-4.0 s) the low Sa dominates: measure its 3rd harmonic region
-f = pitch(x, 2.45, 3.95, 110.0, h=1)
+x = load("pitch_cycle4.wav")
+# Low Sa, measured on its 5th harmonic (550 Hz), which no other string shares.
+f = pitch(x, 2.6, 3.95, 110.0, h=5)
 checks.append(("Low Sa at A3", f"{f:.2f} Hz (expect 110.00, err {cents(f,110):+.2f} c)", abs(cents(f, 110)) < 3))
-peak = np.abs(x).max()
+x = load("tanpura_A3.wav"); peak = np.abs(x).max()
 checks.append(("Headroom", f"peak {peak:.3f}", 0.2 < peak < 0.95))
 for n, d, ok in checks: print(f"{'PASS' if ok else 'FAIL'}  {n:26s} {d}")
 sys.exit(0 if all(c[2] for c in checks) else 1)

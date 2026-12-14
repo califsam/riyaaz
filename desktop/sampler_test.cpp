@@ -7,6 +7,8 @@
 #include <chrono>
 #include <cstdio>
 #include <fstream>
+#include <cstring>
+#include <filesystem>
 #include <iterator>
 #include <string>
 #include <vector>
@@ -49,17 +51,23 @@ static Run render(TanpuraSampler& t, double seconds, F atFrame) {
 }
 
 static SampleBank loadBank(const char* dir) {
+    // Files named <role>_<recordedHz>[_variant].wav, as in the app's assets/tanpura folder.
     SampleBank bank;
-    const std::pair<const char*, StringRole> files[] = {
-        {"pa", StringRole::Pa}, {"ma", StringRole::Ma}, {"ni", StringRole::Ni},
-        {"sa", StringRole::Sa}, {"lowsa", StringRole::LowSa}};
-    for (auto& [name, role] : files) {
-        auto bytes = readFile(std::string(dir) + "/" + name + "_138.59.wav");
-        PluckSample s; s.role = role;
-        s.rootHz = 138.59 * (role == StringRole::Pa ? 0.75 : role == StringRole::Ma ? 2.0/3 :
-                             role == StringRole::Ni ? 15.0/16 : role == StringRole::LowSa ? 0.5 : 1.0);
-        if (!parseWav(bytes.data(), bytes.size(), s.audio)) { std::printf("bad wav %s\n", name); std::exit(1); }
-        bank.add(std::move(s));
+    const std::pair<const char*, StringRole> roles[] = {
+        {"lowsa_", StringRole::LowSa}, {"pa_", StringRole::Pa}, {"ma_", StringRole::Ma},
+        {"ni_", StringRole::Ni}, {"sa_", StringRole::Sa}};
+    for (auto& e : std::filesystem::directory_iterator(dir)) {
+        const std::string name = e.path().filename().string();
+        for (auto& [prefix, role] : roles) {
+            if (name.rfind(prefix, 0) != 0) continue;
+            PluckSample s; s.role = role; s.rootHz = std::atof(name.c_str() + std::strlen(prefix));
+            auto bytes = readFile(e.path().string());
+            if (!parseWav(bytes.data(), bytes.size(), s.audio)) { std::printf("bad wav %s\n", name.c_str()); std::exit(1); }
+            float peak = 1e-6f; for (float v : s.audio.L) peak = std::fmax(peak, std::fabs(v));
+            s.gain = 0.5f / peak;   // same leveling as the app
+            bank.add(std::move(s));
+            break;
+        }
     }
     return bank;
 }
@@ -98,8 +106,9 @@ int main() {
     }
     // ---- 3. the A3 demo: 20 s, tempo change at 10 s ----
     {
-        TanpuraSampler t; t.setBank(&bank); t.setCycleSeconds(4.f); t.setSaHz(220.f); t.setEnabled(true);
-        auto r = render(t, 20.0, [&](size_t f){ if (f == size_t(10 * SR)) t.setCycleSeconds(3.0f); });
+        TanpuraSampler t; t.setBank(&bank); t.setCycleSeconds(3.43f); t.setSaHz(220.f); t.setFineCents(11.f);
+        t.setEnabled(true);
+        auto r = render(t, 20.0, [](size_t){});
         writeWav("tanpura_A3.wav", r.out);
     }
     std::printf("done\n");
