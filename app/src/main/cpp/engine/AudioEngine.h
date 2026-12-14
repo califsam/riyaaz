@@ -5,6 +5,7 @@
 #include <mutex>
 #include "../core/Mixer.h"
 #include "../core/SineSource.h"
+#include "../core/TanpuraSource.h"
 
 namespace riyaz {
 
@@ -22,6 +23,11 @@ public:
 
     Mixer& mixer() { return mixer_; }
     SineSource& testTone() { return testTone_; }
+    TanpuraSource& tanpura() { return tanpura_; }
+
+    // One Sa for every instrument, so the drone and tabla can never disagree.
+    void setSaHz(float hz)      { testTone_.setSaHz(hz); tanpura_.setSaHz(hz); }
+    void setFineCents(float c)  { testTone_.setCents(c); tanpura_.setFineCents(c); }
 
     int32_t sampleRate() const;
     int32_t framesPerBurst() const;
@@ -42,6 +48,7 @@ private:
     std::shared_ptr<oboe::AudioStream> stream_;
     Mixer mixer_;
     SineSource testTone_;
+    TanpuraSource tanpura_;
     bool playing_ = false;
 };
 

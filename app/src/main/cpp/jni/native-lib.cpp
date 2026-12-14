@@ -18,8 +18,14 @@ JNIEXPORT jboolean JNICALL FN(isPlaying)(JNIEnv*, jobject) { return engine().isP
 
 JNIEXPORT void JNICALL FN(setMasterGain)(JNIEnv*, jobject, jfloat g) { engine().mixer().setMasterGain(g); }
 JNIEXPORT void JNICALL FN(setToneEnabled)(JNIEnv*, jobject, jboolean on) { engine().testTone().setEnabled(on); }
-JNIEXPORT void JNICALL FN(setSaHz)(JNIEnv*, jobject, jfloat hz) { engine().testTone().setSaHz(hz); }
-JNIEXPORT void JNICALL FN(setToneCents)(JNIEnv*, jobject, jfloat c) { engine().testTone().setCents(c); }
+JNIEXPORT void JNICALL FN(setSaHz)(JNIEnv*, jobject, jfloat hz) { engine().setSaHz(hz); }
+JNIEXPORT void JNICALL FN(setFineCents)(JNIEnv*, jobject, jfloat c) { engine().setFineCents(c); }
+
+JNIEXPORT void JNICALL FN(setTanpuraEnabled)(JNIEnv*, jobject, jboolean on) { engine().tanpura().setEnabled(on); }
+JNIEXPORT void JNICALL FN(setTanpuraLevel)(JNIEnv*, jobject, jfloat l) { engine().tanpura().setLevel(l); }
+JNIEXPORT void JNICALL FN(setTanpuraFirstString)(JNIEnv*, jobject, jint s) { engine().tanpura().setFirstString(s); }
+JNIEXPORT void JNICALL FN(setTanpuraCycleSeconds)(JNIEnv*, jobject, jfloat s) { engine().tanpura().setCycleSeconds(s); }
+JNIEXPORT void JNICALL FN(setTanpuraJawari)(JNIEnv*, jobject, jfloat j) { engine().tanpura().setJawari(j); }
 
 // [sampleRate, framesPerBurst, bufferFrames, isAAudio(0/1), xRuns]
 JNIEXPORT jintArray JNICALL FN(streamInfo)(JNIEnv* env, jobject) {

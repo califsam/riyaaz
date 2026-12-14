@@ -7,7 +7,10 @@
 
 namespace riyaz {
 
-AudioEngine::AudioEngine() { mixer_.addSource(&testTone_); }
+AudioEngine::AudioEngine() {
+    mixer_.addSource(&testTone_);
+    mixer_.addSource(&tanpura_);
+}
 AudioEngine::~AudioEngine() { stop(); }
 
 bool AudioEngine::openStream() {

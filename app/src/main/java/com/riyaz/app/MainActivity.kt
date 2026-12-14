@@ -20,14 +20,20 @@ class MainActivity : ComponentActivity() {
     override fun onDestroy() { NativeAudio.stop(); super.onDestroy() }
 }
 
-private val SA_CHOICES = listOf("C" to 261.63f, "C#" to 277.18f, "D" to 293.66f,
-    "A#" to 233.08f, "B" to 246.94f)
+// Middle Sa choices, octave 3 (typical male range); tanpura strings are tuned around it.
+private val SA_CHOICES = listOf("A#" to 116.54f, "B" to 123.47f, "C" to 130.81f,
+    "C#" to 138.59f, "D" to 146.83f)
+private val FIRST_STRINGS = listOf("Pa", "Ma", "Ni", "Sa")
 
 @Composable
 private fun TestBench() {
     var running by remember { mutableStateOf(false) }
     var toneOn by remember { mutableStateOf(false) }
-    var saHz by remember { mutableFloatStateOf(261.63f) }
+    var saHz by remember { mutableFloatStateOf(138.59f) }
+    var tanpuraOn by remember { mutableStateOf(false) }
+    var firstString by remember { mutableIntStateOf(0) }
+    var cycle by remember { mutableFloatStateOf(4f) }
+    var jawari by remember { mutableFloatStateOf(0.6f) }
     var cents by remember { mutableFloatStateOf(0f) }
     var info by remember { mutableStateOf(IntArray(5)) }
 
@@ -36,10 +42,12 @@ private fun TestBench() {
     }
 
     Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Text("Riyaz · Phase 1 engine test", style = MaterialTheme.typography.titleLarge)
+        Text("Riyaz · engine test bench", style = MaterialTheme.typography.titleLarge)
 
         Button(onClick = {
-            running = if (running) { NativeAudio.stop(); false } else NativeAudio.start()
+            running = if (running) { NativeAudio.stop(); false } else {
+                NativeAudio.setSaHz(saHz); NativeAudio.start()
+            }
         }) { Text(if (running) "Stop engine" else "Start engine") }
 
         Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
@@ -59,7 +67,31 @@ private fun TestBench() {
 
         Text("Fine tune: ${cents.roundToInt()} cents")
         Slider(value = cents, valueRange = -100f..100f, onValueChange = {
-            cents = it; NativeAudio.setToneCents(it)
+            cents = it; NativeAudio.setFineCents(it)
+        })
+
+        HorizontalDivider()
+        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            Text("Tanpura", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+            Switch(checked = tanpuraOn, enabled = running, onCheckedChange = {
+                tanpuraOn = it; NativeAudio.setTanpuraEnabled(it)
+            })
+        }
+        Text("First string")
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FIRST_STRINGS.forEachIndexed { i, name ->
+                FilterChip(selected = firstString == i, onClick = {
+                    firstString = i; NativeAudio.setTanpuraFirstString(i)
+                }, label = { Text(name) })
+            }
+        }
+        Text("Cycle: ${"%.1f".format(cycle)} s")
+        Slider(value = cycle, valueRange = 1.5f..10f, onValueChange = {
+            cycle = it; NativeAudio.setTanpuraCycleSeconds(it)
+        })
+        Text("Jawari: ${(jawari * 100).roundToInt()}%")
+        Slider(value = jawari, valueRange = 0f..1f, onValueChange = {
+            jawari = it; NativeAudio.setTanpuraJawari(it)
         })
 
         if (running) {
